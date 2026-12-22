@@ -1,0 +1,105 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:TotalTagger.ViewModels"
+        x:Class="TotalTagger.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="TotalTagger"
+        Icon="/Assets/icon.ico"
+        Width="1360" Height="780" MinWidth="960" MinHeight="480"
+        DragDrop.AllowDrop="True">
+
+  <Window.KeyBindings>
+    <KeyBinding Gesture="Escape" Command="{Binding CancelScanCommand}" />
+  </Window.KeyBindings>
+
+  <DockPanel>
+
+    <!-- Toolbar -->
+    <Border DockPanel.Dock="Top" Padding="12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto,240" ColumnSpacing="8">
+        <Button Classes="accent" Content="Open folder" Click="OnOpenFolder" />
+        <Button Grid.Column="1" Content="Open files" Click="OnOpenFiles" />
+        <TextBlock Grid.Column="2" Classes="muted" Margin="8,0" VerticalAlignment="Center"
+                   Text="{Binding Location}" ToolTip.Tip="{Binding Location}" TextTrimming="PrefixCharacterEllipsis" />
+        <CheckBox Grid.Column="3" Content="Include subfolders" IsChecked="{Binding IncludeSubfolders}" Margin="0,0,8,0" />
+        <TextBox Grid.Column="4" x:Name="FilterBox" PlaceholderText="Filter the list" Text="{Binding FilterText}" />
+      </Grid>
+    </Border>
+
+    <!-- Status bar -->
+    <Border DockPanel.Dock="Bottom" Padding="12,6" MinHeight="36" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}">
+      <Grid ColumnDefinitions="*,200,Auto" ColumnSpacing="12">
+        <TextBlock Classes="muted" VerticalAlignment="Center" Text="{Binding Status}" TextTrimming="CharacterEllipsis" />
+        <ProgressBar Grid.Column="1" Maximum="1" VerticalAlignment="Center"
+                     Value="{Binding ScanProgress}" IsVisible="{Binding IsScanning}" />
+        <Button Grid.Column="2" Content="Stop" Padding="10,2"
+                Command="{Binding CancelScanCommand}" IsVisible="{Binding IsScanning}" />
+      </Grid>
+    </Border>
+
+    <!-- Player -->
+    <Border DockPanel.Dock="Bottom" Padding="12,10" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}"
+            Background="{DynamicResource PanelBrush}" IsVisible="{Binding Player.HasFile}">
+      <Grid DataContext="{Binding Player}" ColumnDefinitions="Auto,Auto,240,Auto,*,Auto,Auto,110" ColumnSpacing="10">
+        <Button x:Name="PlayPauseButton" Width="40" Height="40" Padding="0" CornerRadius="20" Classes="accent"
+                HorizontalContentAlignment="Center" Command="{Binding TogglePlayCommand}"
+                ToolTip.Tip="Play or pause" AutomationProperties.Name="Play or pause">
+          <Panel>
+            <PathIcon Data="{StaticResource PlayIcon}" Width="16" Height="16" IsVisible="{Binding !IsPlaying}" />
+            <PathIcon Data="{StaticResource PauseIcon}" Width="14" Height="16" IsVisible="{Binding IsPlaying}" />
+          </Panel>
+        </Button>
+        <Button Grid.Column="1" Width="32" Height="32" Padding="0" CornerRadius="16" HorizontalContentAlignment="Center"
+                Command="{Binding StopCommand}" ToolTip.Tip="Stop" AutomationProperties.Name="Stop">
+          <PathIcon Data="{StaticResource StopIcon}" Width="10" Height="10" />
+        </Button>
+        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+          <TextBlock Classes="muted" FontSize="12" Text="{Binding Artist}" TextTrimming="CharacterEllipsis"
+                     IsVisible="{Binding !HasError}" />
+          <TextBlock FontSize="12" Text="{Binding Error}" Foreground="{DynamicResource ErrorBrush}"
+                     TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Error}" IsVisible="{Binding HasError}" />
+        </StackPanel>
+        <TextBlock Grid.Column="3" Classes="muted" MinWidth="44" TextAlignment="Right" VerticalAlignment="Center" Text="{Binding PositionText}" />
+        <Slider Grid.Column="4" x:Name="PositionSlider" Maximum="{Binding DurationSeconds}" Value="{Binding PositionSeconds}"
+                SmallChange="5" LargeChange="15" VerticalAlignment="Center" AutomationProperties.Name="Position" />
+        <TextBlock Grid.Column="5" Classes="muted" MinWidth="44" VerticalAlignment="Center" Text="{Binding DurationText}" />
+        <PathIcon Grid.Column="6" Data="{StaticResource VolumeIcon}" Width="16" Height="16" Foreground="{DynamicResource MutedBrush}" />
+        <Slider Grid.Column="7" Maximum="100" Value="{Binding Volume}" VerticalAlignment="Center"
+                ToolTip.Tip="Volume" AutomationProperties.Name="Volume" />
+      </Grid>
+    </Border>
+
+    <!-- File list -->
+    <Panel>
+      <DataGrid x:Name="FileGrid" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile, Mode=TwoWay}"
+                AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" RowHeight="34"
+                CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True"
+                DoubleTapped="OnGridDoubleTapped">
+        <DataGrid.Styles>
+          <Style Selector="DataGridCell">
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+          </Style>
+          <Style Selector="DataGridCell TextBlock">
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+          </Style>
+        </DataGrid.Styles>
+        <DataGrid.Columns>
+          <DataGridTextColumn x:DataType="vm:AudioFileRow" Header="Title" Binding="{Binding Title}" MinWidth="100" Width="2*" />
+          <DataGridTextColumn x:DataType="vm:AudioFileRow" Header="Artist" Binding="{Binding Artist}" MinWidth="80" Width="1.5*" />
+          <DataGridTextColumn x:DataType="vm:AudioFileRow" Header="Album" Binding="{Binding Album}" MinWidth="80" Width="1.5*" />
+          <DataGridTextColumn x:DataType="vm:AudioFileRow" Header="Length" Binding="{Binding DurationText}" SortMemberPath="Duration" Width="88" />
+          <DataGridTextColumn x:DataType="vm:AudioFileRow" Header="Format" Binding="{Binding Format}" Width="150" />
+          <DataGridTextColumn x:DataType="vm:AudioFileRow" Header="File" Binding="{Binding FileName}" MinWidth="80" Width="1.5*" />
+          <DataGridTextColumn x:DataType="vm:AudioFileRow" Header="Folder" Binding="{Binding Folder}" MinWidth="80" Width="1.5*" />
+        </DataGrid.Columns>
+      </DataGrid>
+
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" IsHitTestVisible="False"
+                  IsVisible="{Binding !HasFiles}">
+        <PathIcon Data="{StaticResource MusicNoteIcon}" Width="48" Height="48" Foreground="{DynamicResource MutedBrush}" />
+        <TextBlock Classes="muted" FontSize="16" Text="{Binding Status}" />
+      </StackPanel>
+    </Panel>
+  </DockPanel>
+</Window>

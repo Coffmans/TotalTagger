@@ -1,0 +1,133 @@
+using System.Collections.ObjectModel;
+using Avalonia.Collections;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using TagDisplay.Core;
+using TagDisplay.Playback;
+
+namespace TotalTagger.ViewModels;
+
+public sealed partial class MainWindowViewModel : ObservableObject
+{
+    private readonly ObservableCollection<AudioFileRow> _rows = [];
+    private IReadOnlyList<string> _openPaths = [];
+    private CancellationTokenSource? _scan;
+
+    public MainWindowViewModel(IAudioPlayer player)
+    {
+        Player = new PlayerViewModel(player);
+        Files = new DataGridCollectionView(_rows) { Filter = IsVisible };
+    }
+
+    /// <summary>The rows after sorting and filtering.</summary>
+    public DataGridCollectionView Files { get; }
+
+    public PlayerViewModel Player { get; }
+
+    [ObservableProperty]
+    public partial string Location { get; set; } = "";
+
+    /// <summary>On by default, because a music library is usually a folder per artist and album.</summary>
+    [ObservableProperty]
+    public partial bool IncludeSubfolders { get; set; } = true;
+
+    [ObservableProperty]
+    public partial string FilterText { get; set; } = "";
+
+    [ObservableProperty]
+    public partial string Status { get; set; } = "Open a folder or drop audio files here";
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(CancelScanCommand))]
+    public partial bool IsScanning { get; set; }
+
+    [ObservableProperty]
+    public partial double ScanProgress { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasFiles { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(PlaySelectedCommand))]
+    public partial AudioFileRow? SelectedFile { get; set; }
+
+    /// <summary>Replaces the list with the audio files found in the given files and folders.</summary>
+    public async Task OpenAsync(IReadOnlyList<string> paths)
+    {
+        if (paths.Count == 0) return;
+
+        _scan?.Cancel();
+        var scan = new CancellationTokenSource();
+        _scan = scan;
+
+        _openPaths = paths;
+        Location = paths.Count == 1 ? paths[0] : $"{paths.Count} items";
+        SelectedFile = null;
+        _rows.Clear();
+        HasFiles = false;
+        ScanProgress = 0;
+        IsScanning = true;
+        Status = "Looking for audio files…";
+
+        try
+        {
+            await foreach (var batch in AudioScanner.ScanAsync(paths, IncludeSubfolders, scan.Token))
+            {
+                // A newer scan owns the list now.
+                if (_scan != scan) return;
+
+                foreach (var file in batch.Files) _rows.Add(new AudioFileRow(file));
+                HasFiles = _rows.Count > 0;
+                ScanProgress = batch.Total == 0 ? 1 : (double)batch.Completed / batch.Total;
+                Status = $"Reading {batch.Completed} of {batch.Total}";
+            }
+
+            if (_scan == scan) Status = DescribeResult();
+        }
+        catch (OperationCanceledException)
+        {
+            if (_scan == scan) Status = $"Stopped. {DescribeResult()}";
+        }
+        catch (Exception exception)
+        {
+            if (_scan == scan) Status = $"Could not open {Location}: {exception.Message}";
+        }
+        finally
+        {
+            if (_scan == scan)
+            {
+                _scan = null;
+                IsScanning = false;
+            }
+
+            scan.Dispose();
+        }
+    }
+
+    [RelayCommand(CanExecute = nameof(IsScanning))]
+    private void CancelScan() => _scan?.Cancel();
+
+    private bool CanPlaySelected => SelectedFile is { IsPlayable: true };
+
+    [RelayCommand(CanExecute = nameof(CanPlaySelected))]
+    private Task PlaySelectedAsync() => Player.PlayOrPauseAsync(SelectedFile!);
+
+    private string DescribeResult()
+    {
+        if (_rows.Count == 0) return "No audio files found";
+
+        var unreadable = _rows.Count(row => !row.IsPlayable);
+        var text = _rows.Count == 1 ? "1 file" : $"{_rows.Count} files";
+        return unreadable == 0 ? text : $"{text}, {unreadable} unreadable";
+    }
+
+    private bool IsVisible(object item) =>
+        FilterText.Trim() is not { Length: > 0 } filter || ((AudioFileRow)item).Matches(filter);
+
+    partial void OnFilterTextChanged(string value) => Files.Refresh();
+
+    partial void OnIncludeSubfoldersChanged(bool value)
+    {
+        if (_openPaths.Any(Directory.Exists)) _ = OpenAsync(_openPaths);
+    }
+}

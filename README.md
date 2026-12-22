@@ -1,45 +1,43 @@
-[![Typing SVG](https://readme-typing-svg.demolab.com?font=Fira+Code&pause=1000&color=9A1DF7&size=24&center=true&width=1000&lines=TotalTagger+-+Tag+your+MP3+Files)](https://git.io/typing-svg)
+# TotalTagger
 
-<img src="https://github.com/Coffmans/TotalTagger/blob/ea46fdf61f2816d9d54a7863ebbf3d2f50b3a6d4/screenshots/Total Tagger.jpg"  title="Total Tagger">
+Finds and fixes the tags of a whole music library, using online music services.
 
-I created this project to allow me to improve the metadata of my library of MP3 files. It is designed to use different sources for metadata such as Spotify, iTunes, Deezer, and more.
+**This version is being rebuilt and cannot look up or change tags yet.** It opens a folder, lists the audio files in it and plays them. The original Windows Forms version is [here](https://github.com/Coffmans/TotalTagger/tree/3d78e03); it has bugs that can damage artist, genre and cover tags, so use it with care.
 
-<h3>Functionality</h3>
-<ul>
-  <li>Read metadata from MP3 files</li>
-  <li>Update metadata for MP3 files</li>
-  <li>Remove metadata from MP3 files</li>
-  <li>Identify duplicate MP3 files</li>
-  <li>Search for album art</li>
-  <li>Simple lookup for basic metadata</li>
-  <li>Advanced lookup for detailed metadata</li>
-</ul>
+For viewing or editing one file at a time, see [TagDisplay](https://github.com/Coffmans/TagDisplay). Both apps share the same code for reading, saving and playing files.
 
-<h3>Interfaces With</h3>
-<ul>
-<li>iTunes</li>
-<li>Discogs (requires Consumer Key and Consumer Secret)</li>
-<li>MusicBrainz</li>
-<li>AudioDB</li>
-<li>Deezer</li>
-<li>LastFM (required API Key)</li>
-<li>Spotify (requires Client ID and Secret Client)</li>
-<li>Napster (requires API Key)</li>
-<li>Amazon</li>
-<li>MusixMatch (requires API Key)</li>
-<li>Galiboo (requires API Key)</li>
-<li>Genius (requires Access Token)</li>
-</ul>
+## Building
 
-<h3>Additional Screenshots</h3>
-Simple Lookup
-<img src="https://github.com/Coffmans/TotalTagger/blob/master/screenshots/simple lookup.jpg"  title="Simple Lookup">
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download). To use Visual Studio, you need the 2026 version.
 
-Advanced Lookup
-<img src="https://github.com/Coffmans/TotalTagger/blob/master/screenshots/advanced lookup.jpg"  title="Advanced Lookup">
+TagDisplay is included as a Git submodule, so clone with:
 
-Search for Album Art
-<img src="https://github.com/Coffmans/TotalTagger/blob/master/screenshots/missing album art.jpg"  title="Search for Album Art">
+```bash
+git clone --recurse-submodules https://github.com/Coffmans/TotalTagger.git
+```
 
-Find Duplicate Songs
-<img src="https://github.com/Coffmans/TotalTagger/blob/master/screenshots/find duplicates.jpg"  title="Find Duplicate Songs">
+If you already have a clone, or you switched to this version from an older one, run this instead:
+
+```bash
+git submodule update --init
+```
+
+Then:
+
+```bash
+dotnet run --project src/TotalTagger
+```
+
+```bash
+dotnet test
+```
+
+On Linux and macOS, playback needs VLC to be installed.
+
+## Project layout
+
+| Folder | Contents |
+|---|---|
+| `src/TotalTagger` | The [Avalonia](https://avaloniaui.net) desktop app |
+| `tests/TotalTagger.Tests` | Tests, including the real window run without a display |
+| `external/TagDisplay` | TagDisplay, fixed at one version. TotalTagger uses its `Core` and `Playback` libraries. |
