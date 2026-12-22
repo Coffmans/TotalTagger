@@ -1,0 +1,79 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:TotalTagger.ViewModels"
+        x:Class="TotalTagger.Views.DuplicatesWindow"
+        x:DataType="vm:DuplicatesWindowViewModel"
+        Title="Duplicates - TotalTagger"
+        Icon="/Assets/icon.ico"
+        Width="1000" Height="680" MinWidth="700" MinHeight="400"
+        WindowStartupLocation="CenterOwner">
+
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Classes="muted" Margin="16,12" TextWrapping="Wrap"
+               Text="Check the files you don't need. The best quality is listed first. The same song on two albums is listed too, so look at the album before removing one." />
+    <Border DockPanel.Dock="Bottom" Padding="16,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}">
+      <StackPanel Spacing="8">
+        <ScrollViewer MaxHeight="120" IsVisible="{Binding Problems, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+          <SelectableTextBlock Text="{Binding Problems}" TextWrapping="Wrap" Foreground="{DynamicResource ErrorBrush}" />
+        </ScrollViewer>
+        <Grid ColumnDefinitions="*,200,Auto,Auto" ColumnSpacing="8">
+          <TextBlock Classes="muted" Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <ProgressBar Grid.Column="1" Maximum="1" Value="{Binding Progress}" IsVisible="{Binding IsSearching}" VerticalAlignment="Center" />
+          <Button Grid.Column="2" Classes="accent" Content="{Binding RecycleText}" Command="{Binding RecycleCommand}" />
+          <Button Grid.Column="3" Content="Close" Click="OnClose" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <ListBox x:Name="GroupList" ItemsSource="{Binding Groups}" Background="Transparent" SelectionMode="Single"
+             IsEnabled="{Binding !RecycleCommand.IsRunning}" AutomationProperties.Name="Duplicates">
+      <ListBox.Styles>
+        <!-- Groups are not something to select. -->
+        <Style Selector="ListBoxItem">
+          <Setter Property="Padding" Value="16,8" />
+          <Setter Property="Focusable" Value="False" />
+        </Style>
+        <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+          <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+          <Setter Property="Background" Value="Transparent" />
+        </Style>
+      </ListBox.Styles>
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="vm:DuplicateGroupItem">
+          <Border Background="{DynamicResource PanelBrush}" CornerRadius="6" Padding="12">
+            <StackPanel Spacing="4">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Classes="muted" Text="{Binding Reason}" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Content="Check all but the first" Padding="8,2" FontSize="12" Command="{Binding KeepBestCommand}" />
+              </Grid>
+              <ItemsControl ItemsSource="{Binding Files}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:DuplicateItem">
+                    <Grid ColumnDefinitions="Auto,Auto,3*,2*,360" ColumnSpacing="10" MinHeight="40">
+                      <CheckBox IsChecked="{Binding IsChecked}" MinWidth="0" AutomationProperties.Name="{Binding File.Path}" />
+                      <Button Grid.Column="1" Width="28" Height="28" Padding="0" CornerRadius="14" HorizontalContentAlignment="Center"
+                              Command="{Binding $parent[Window].((vm:DuplicatesWindowViewModel)DataContext).PlayCommand}" CommandParameter="{Binding}"
+                              ToolTip.Tip="Play or pause" AutomationProperties.Name="Play or pause">
+                        <PathIcon Data="{StaticResource PlayIcon}" Width="10" Height="10" />
+                      </Button>
+                      <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding File.FileName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding File.Path}" />
+                        <TextBlock Classes="muted" FontSize="12" Text="{Binding File.Folder}" TextTrimming="PrefixCharacterEllipsis" ToolTip.Tip="{Binding File.Path}" />
+                      </StackPanel>
+                      <TextBlock Grid.Column="3" Text="{Binding Album}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="4" Classes="muted" Text="{Binding Quality}" TextAlignment="Right" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <TextBlock Text="Leave at least one of these unchecked." Foreground="{DynamicResource ErrorBrush}" IsVisible="{Binding IsNothingLeft}" />
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+  </DockPanel>
+</Window>

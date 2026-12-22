@@ -209,7 +209,7 @@ public sealed class BatchWindowTests : IDisposable
         (tag.Key, TagEdits.IsNumber(tag.Key) ? tag.Value.TrimStart('0') : tag.Value);
 
     private MainWindowViewModel CreateMain(FakeSource? source = null) =>
-        new(new FakeAudioPlayer(), new TagLookup(new HttpClient(new FakeServices()), [source ?? _source]), new UndoStore(_undoFolder.Path));
+        new(new FakeAudioPlayer(), new TagLookup(new HttpClient(new FakeServices()), [source ?? _source]), new UndoStore(_undoFolder.Path), new FakeRecycleBin());
 
     private async Task<(MainWindowViewModel, IReadOnlyList<AudioFileRow>)> OpenAsync(params string[] titles)
     {

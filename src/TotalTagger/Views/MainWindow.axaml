@@ -5,7 +5,7 @@
         x:DataType="vm:MainWindowViewModel"
         Title="TotalTagger"
         Icon="/Assets/icon.ico"
-        Width="1360" Height="780" MinWidth="960" MinHeight="480"
+        Width="1360" Height="780" MinWidth="1080" MinHeight="480"
         DragDrop.AllowDrop="True">
 
   <Window.KeyBindings>
@@ -16,15 +16,31 @@
 
     <!-- Toolbar -->
     <Border DockPanel.Dock="Top" Padding="12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
-      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,240" ColumnSpacing="8">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,200" ColumnSpacing="8">
         <Button Classes="accent" Content="Open folder" Click="OnOpenFolder" />
         <Button Grid.Column="1" Content="Open files" Click="OnOpenFiles" />
         <Button Grid.Column="2" Content="Look up tags" Click="OnLookUp" IsEnabled="{Binding CanLookUp}" ToolTip.Tip="Ctrl+L. Select several files to look up whole albums." />
-        <Button Grid.Column="3" Content="Undo…" Click="OnUndo" ToolTip.Tip="Bring back the tags from before a save" />
+        <DropDownButton Grid.Column="3" Content="More">
+          <DropDownButton.Flyout>
+            <MenuFlyout>
+              <MenuItem Header="Find duplicates…" Click="OnFindDuplicates" IsEnabled="{Binding HasFiles}" />
+              <MenuItem Header="Remove all tags…" Click="OnRemoveTags" IsEnabled="{Binding CanLookUp}" />
+              <Separator />
+              <MenuItem Header="Undo…" Click="OnUndo" />
+            </MenuFlyout>
+          </DropDownButton.Flyout>
+        </DropDownButton>
         <TextBlock Grid.Column="4" Classes="muted" Margin="8,0" VerticalAlignment="Center"
                    Text="{Binding Location}" ToolTip.Tip="{Binding Location}" TextTrimming="PrefixCharacterEllipsis" />
         <CheckBox Grid.Column="5" Content="Include subfolders" IsChecked="{Binding IncludeSubfolders}" Margin="0,0,8,0" />
-        <TextBox Grid.Column="6" x:Name="FilterBox" PlaceholderText="Filter the list" Text="{Binding FilterText}" />
+        <ComboBox Grid.Column="6" x:Name="ShowBox" SelectedIndex="0" SelectionChanged="OnShowChanged" AutomationProperties.Name="Show">
+          <ComboBoxItem Content="All files" />
+          <ComboBoxItem Content="No cover" />
+          <ComboBoxItem Content="No album" />
+          <ComboBoxItem Content="No title or artist" />
+          <ComboBoxItem Content="Unreadable" />
+        </ComboBox>
+        <TextBox Grid.Column="7" x:Name="FilterBox" PlaceholderText="Filter the list" Text="{Binding FilterText}" />
       </Grid>
     </Border>
 

@@ -159,7 +159,7 @@ public sealed class LookupWindowTests : IDisposable
 
     private async Task<(MainWindowViewModel, AudioFileRow)> OpenAsync()
     {
-        var main = new MainWindowViewModel(_player, _services.CreateLookup(http => new DeezerSource(http)), new UndoStore(_folder.File("undo/x")));
+        var main = new MainWindowViewModel(_player, _services.CreateLookup(http => new DeezerSource(http)), new UndoStore(_folder.File("undo/x")), new FakeRecycleBin());
         await main.OpenAsync([_folder.CopyFixture("tone.mp3")]);
         var row = main.Files.Cast<AudioFileRow>().Single();
         main.SelectedFile = row;

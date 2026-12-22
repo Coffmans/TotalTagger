@@ -23,7 +23,7 @@
   <!-- TagDisplay's sample files and test helpers. -->
   <ItemGroup>
     <None Include="$(SharedTests)Fixtures\*" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
-    <Compile Include="$(SharedTests)FakeAudioPlayer.cs;$(SharedTests)TempFolder.cs" LinkBase="Shared" />
+    <Compile Include="$(SharedTests)FakeAudioPlayer.cs;$(SharedTests)TempFolder.cs;$(SharedTests)WaveFileBuilder.cs" LinkBase="Shared" />
     <Using Include="Xunit" />
   </ItemGroup>
 
