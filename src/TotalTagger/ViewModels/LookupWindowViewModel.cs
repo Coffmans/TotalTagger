@@ -10,18 +10,12 @@ namespace TotalTagger.ViewModels;
 /// <summary>Finds tags for one file and lets the user choose which to use.</summary>
 public sealed partial class LookupWindowViewModel : ObservableObject, IDisposable
 {
-    private const int CoverWidth = 240;
-
-    private static readonly EditableTag[] ShownTags =
-    [
-        EditableTag.Title, EditableTag.Artist, EditableTag.Album, EditableTag.AlbumArtist, EditableTag.TrackNumber,
-        EditableTag.TrackTotal, EditableTag.DiscNumber, EditableTag.DiscTotal, EditableTag.Year, EditableTag.Genre, EditableTag.Isrc,
-    ];
-
     private readonly AudioFileDetails _details;
     private readonly TagLookup _lookup;
     private readonly Func<TagEdits, Task> _save;
     private readonly CancellationTokenSource _closed = new();
+    private readonly Bitmap? _currentCover;
+    private readonly bool _hasCover;
 
     /// <param name="save">Saves the edits. Throws <see cref="TagSaveException"/> when that is not possible.</param>
     public LookupWindowViewModel(AudioFileDetails details, TagLookup lookup, Func<TagEdits, Task> save)
@@ -31,8 +25,8 @@ public sealed partial class LookupWindowViewModel : ObservableObject, IDisposabl
         (Title, Artist, Album) = (query.Title, query.Artist, query.Album);
 
         var cover = details.Artwork.FirstOrDefault(item => item.Type == "Front cover") ?? details.Artwork.FirstOrDefault();
-        CurrentCover = Decode(cover?.Data);
-        HasCurrentCover = cover is not null;
+        _currentCover = Comparison.Decode(cover?.Data);
+        _hasCover = cover is not null;
     }
 
     /// <summary>The tags were saved, so the window can close.</summary>
@@ -40,8 +34,6 @@ public sealed partial class LookupWindowViewModel : ObservableObject, IDisposabl
 
     public string FileName => _details.Summary.FileName;
     public string DurationText => DisplayFormat.Duration(_details.Summary.Duration);
-    public Bitmap? CurrentCover { get; }
-    private bool HasCurrentCover { get; }
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SearchCommand))]
@@ -61,15 +53,8 @@ public sealed partial class LookupWindowViewModel : ObservableObject, IDisposabl
     public partial MatchItem? SelectedMatch { get; set; }
 
     [ObservableProperty]
-    public partial IReadOnlyList<FieldChoice> Fields { get; private set; } = [];
-
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasNewCover))]
-    public partial Bitmap? NewCover { get; private set; }
-
-    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(SaveCommand))]
-    public partial bool UseCover { get; set; }
+    public partial Comparison? Comparison { get; private set; }
 
     /// <summary>The rest of the selected match is still being fetched.</summary>
     [ObservableProperty]
@@ -88,7 +73,6 @@ public sealed partial class LookupWindowViewModel : ObservableObject, IDisposabl
     public partial string? Error { get; private set; }
 
     public bool HasSelection => SelectedMatch is not null;
-    public bool HasNewCover => NewCover is not null;
 
     private bool CanSearch => Title.Trim().Length > 0 && !IsSaving;
 
@@ -126,7 +110,7 @@ public sealed partial class LookupWindowViewModel : ObservableObject, IDisposabl
         Matches.Insert(index, new MatchItem(match));
     }
 
-    private bool CanSave => !IsSaving && !IsLoading && HasSelection && (UseCover || Fields.Any(item => item.IsChosen));
+    private bool CanSave => !IsSaving && !IsLoading && Comparison is { ChangeCount: > 0 };
 
     [RelayCommand(CanExecute = nameof(CanSave))]
     private async Task SaveAsync()
@@ -136,7 +120,7 @@ public sealed partial class LookupWindowViewModel : ObservableObject, IDisposabl
         try
         {
             CoverEdit? cover = null;
-            if (UseCover)
+            if (Comparison!.UseCover)
             {
                 var image = await _lookup.DownloadCoverAsync(SelectedMatch!.Match, thumbnail: false, _closed.Token);
                 if (image is null)
@@ -148,8 +132,7 @@ public sealed partial class LookupWindowViewModel : ObservableObject, IDisposabl
                 cover = new CoverEdit(image);
             }
 
-            var values = Fields.Where(field => field.IsChosen).ToDictionary(field => field.Tag, field => field.NewValue);
-            await _save(new TagEdits { Values = values, Cover = cover });
+            await _save(new TagEdits { Values = Comparison.ChosenValues, Cover = cover });
             Saved?.Invoke();
         }
         catch (TagSaveException exception)
@@ -166,42 +149,30 @@ public sealed partial class LookupWindowViewModel : ObservableObject, IDisposabl
         }
     }
 
-    [RelayCommand]
-    private void ChooseAll() => Choose(true);
-
-    [RelayCommand]
-    private void ChooseNone() => Choose(false);
-
-    private void Choose(bool value)
-    {
-        foreach (var field in Fields.Where(field => field.IsDifferent)) field.IsChosen = value;
-        UseCover = value && HasNewCover;
-    }
-
     partial void OnSelectedMatchChanged(MatchItem? value)
     {
         Error = null;
-        NewCover = null;
-        UseCover = false;
-        ShowFields(value);
+        Comparison = value is null ? null : Compare(value.Match);
         if (value is not null) _ = CompleteAsync(value);
         else IsLoading = false;
+    }
+
+    private Comparison Compare(Match match, Comparison? earlier = null)
+    {
+        var comparison = new Comparison(_details.Editable, _hasCover, match, earlier) { CurrentCover = _currentCover };
+        comparison.Changed += SaveCommand.NotifyCanExecuteChanged;
+        return comparison;
     }
 
     private async Task CompleteAsync(MatchItem item)
     {
         IsLoading = true;
-        var problem = "";
         try
         {
-            var cover = _lookup.DownloadCoverAsync(item.Match, thumbnail: true, _closed.Token);
+            var problem = "";
             try
             {
-                if (!item.IsComplete)
-                {
-                    item.Match = await _lookup.CompleteAsync(item.Match, _closed.Token);
-                    item.IsComplete = true;
-                }
+                item.Match = await _lookup.CompleteAsync(item.Match, _closed.Token);
             }
             catch (LookupException exception)
             {
@@ -209,17 +180,12 @@ public sealed partial class LookupWindowViewModel : ObservableObject, IDisposabl
             }
 
             // Another match may have been selected meanwhile.
-            if (SelectedMatch == item)
-            {
-                // Boxes may have been checked or cleared while the rest was on its way.
-                ShowFields(item, keepChoices: true);
-                if (problem.Length > 0) Error = problem;
-            }
-
-            var image = Decode(await cover);
             if (SelectedMatch != item) return;
-            NewCover = image;
-            UseCover = image is not null && !HasCurrentCover && item.Match.Confidence == Confidence.Strong;
+
+            // Boxes may have been checked or cleared while the rest was on its way.
+            var comparison = Comparison = Compare(item.Match, Comparison);
+            if (problem.Length > 0) Error = problem;
+            await comparison.LoadCoverAsync(_lookup, _closed.Token);
         }
         catch (OperationCanceledException)
         {
@@ -231,42 +197,6 @@ public sealed partial class LookupWindowViewModel : ObservableObject, IDisposabl
         }
     }
 
-    // Only a strong match is chosen for the user. Genre is a matter of taste, so one that is there is kept.
-    private void ShowFields(MatchItem? item, bool keepChoices = false)
-    {
-        foreach (var field in Fields) field.PropertyChanged -= OnFieldChanged;
-        var earlier = keepChoices ? Fields : [];
-        Fields = item is null ? [] :
-        [
-            .. ShownTags.Select(tag =>
-            {
-                var field = new FieldChoice(tag, _details.Editable.GetValueOrDefault(tag, ""), item.Match[tag]);
-                field.IsChosen = field.IsDifferent && item.Match.Confidence == Confidence.Strong
-                    && (tag != EditableTag.Genre || field.CurrentValue.Length == 0);
-                if (earlier.FirstOrDefault(old => old.Tag == tag && old.NewValue == field.NewValue) is { } old) field.IsChosen = old.IsChosen;
-                return field;
-            }),
-        ];
-        foreach (var field in Fields) field.PropertyChanged += OnFieldChanged;
-        SaveCommand.NotifyCanExecuteChanged();
-    }
-
-    private void OnFieldChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => SaveCommand.NotifyCanExecuteChanged();
-
-    private static Bitmap? Decode(byte[]? data)
-    {
-        if (data is not { Length: > 0 }) return null;
-        try
-        {
-            using var stream = new MemoryStream(data);
-            return Bitmap.DecodeToWidth(stream, CoverWidth);
-        }
-        catch (Exception)
-        {
-            return null; // Damaged.
-        }
-    }
-
     public void Dispose() => _closed.Cancel();
 }
 
@@ -274,7 +204,6 @@ public sealed partial class LookupWindowViewModel : ObservableObject, IDisposabl
 public sealed class MatchItem(Match match)
 {
     public Match Match { get; set; } = match;
-    public bool IsComplete { get; set; }
 
     public string Source => Match.Source;
     public string Heading => $"{Match[EditableTag.Artist]} – {Match[EditableTag.Title]}";
@@ -290,20 +219,4 @@ public sealed class MatchItem(Match match)
         Confidence.Possible => "Possible match",
         _ => "Weak match",
     };
-}
-
-/// <summary>The current and the suggested value of one tag.</summary>
-public sealed partial class FieldChoice(EditableTag tag, string currentValue, string newValue) : ObservableObject
-{
-    public EditableTag Tag => tag;
-    public string Name => TagEdits.NameOf(tag);
-    public string CurrentValue => currentValue;
-    public string NewValue => newValue;
-    public bool IsDifferent => newValue.Length > 0 && Simplify(newValue) != Simplify(currentValue);
-
-    [ObservableProperty]
-    public partial bool IsChosen { get; set; }
-
-    // Many files say "04" for track 4.
-    private string Simplify(string value) => TagEdits.IsNumber(tag) ? value.TrimStart('0') : value;
 }

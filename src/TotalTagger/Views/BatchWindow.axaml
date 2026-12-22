@@ -1,0 +1,78 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:v="using:TotalTagger.Views"
+        xmlns:vm="using:TotalTagger.ViewModels"
+        x:Class="TotalTagger.Views.BatchWindow"
+        x:DataType="vm:BatchWindowViewModel"
+        Title="Look up tags - TotalTagger"
+        Icon="/Assets/icon.ico"
+        Width="1240" Height="740" MinWidth="900" MinHeight="480"
+        WindowStartupLocation="CenterOwner">
+
+  <DockPanel>
+
+    <!-- Filter -->
+    <Border DockPanel.Dock="Top" Padding="16,10" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
+      <StackPanel Orientation="Horizontal" Spacing="20">
+        <RadioButton GroupName="Filter" Content="{Binding AllText}" IsChecked="True" Click="OnFilter" />
+        <RadioButton GroupName="Filter" Content="{Binding StrongText}" Tag="{x:Static vm:BatchState.Strong}" Click="OnFilter" />
+        <RadioButton GroupName="Filter" Content="{Binding ReviewText}" Tag="{x:Static vm:BatchState.Review}" Click="OnFilter" />
+        <RadioButton GroupName="Filter" Content="{Binding NoMatchText}" Tag="{x:Static vm:BatchState.NoMatch}" Click="OnFilter" />
+      </StackPanel>
+    </Border>
+
+    <!-- Actions -->
+    <Border DockPanel.Dock="Bottom" Padding="16,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}">
+      <Grid ColumnDefinitions="*,200,Auto,Auto,Auto" ColumnSpacing="8">
+        <TextBlock Classes="muted" Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center" />
+        <ProgressBar Grid.Column="1" Maximum="1" Value="{Binding Progress}" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
+        <Button Grid.Column="2" Content="Stop" Command="{Binding StopCommand}" IsVisible="{Binding IsBusy}" />
+        <Button Grid.Column="3" Classes="accent" Content="{Binding SaveText}" Command="{Binding SaveCommand}" />
+        <Button Grid.Column="4" Content="Close" Click="OnClose" />
+      </Grid>
+    </Border>
+
+    <Grid ColumnDefinitions="480,*">
+
+      <!-- Files -->
+      <Border BorderThickness="0,0,1,0" BorderBrush="{DynamicResource LineBrush}" Background="{DynamicResource PanelBrush}">
+        <ListBox x:Name="FileList" ItemsSource="{Binding VisibleItems}" SelectedItem="{Binding SelectedItem}" Background="Transparent"
+                 AutomationProperties.Name="Files">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:BatchItem">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" MinHeight="36">
+                <StackPanel Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding File.Path}" />
+                  <TextBlock FontSize="12" Text="{Binding MatchText}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding MatchText}"
+                             IsVisible="{Binding HasComparison}" />
+                  <TextBlock FontSize="12" Text="{Binding Message}" TextWrapping="Wrap" Foreground="{DynamicResource ErrorBrush}"
+                             IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding StateText}" HorizontalAlignment="Right" />
+                  <TextBlock FontSize="12" Text="{Binding ChangeText}" HorizontalAlignment="Right" />
+                </StackPanel>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </Border>
+
+      <!-- Current and new -->
+      <Panel Grid.Column="1">
+        <TextBlock Classes="muted" Text="Select a file to see what would change" HorizontalAlignment="Center" VerticalAlignment="Center"
+                   IsVisible="{Binding SelectedItem, Converter={x:Static ObjectConverters.IsNull}}" />
+        <DockPanel IsVisible="{Binding SelectedItem, Converter={x:Static ObjectConverters.IsNotNull}}" IsEnabled="{Binding !IsSaving}">
+          <Border DockPanel.Dock="Bottom" Padding="20,10">
+            <Button Content="Look up this file on its own…" Click="OnLookUpAlone" IsEnabled="{Binding !IsBusy}"
+                    ToolTip.Tip="See other matches, or change what is searched for" />
+          </Border>
+          <ScrollViewer>
+            <v:ComparisonView DataContext="{Binding SelectedItem.Comparison, FallbackValue={x:Null}}"
+                              IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          </ScrollViewer>
+        </DockPanel>
+      </Panel>
+    </Grid>
+  </DockPanel>
+</Window>

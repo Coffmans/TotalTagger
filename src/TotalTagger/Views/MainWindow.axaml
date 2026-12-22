@@ -16,14 +16,15 @@
 
     <!-- Toolbar -->
     <Border DockPanel.Dock="Top" Padding="12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
-      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,240" ColumnSpacing="8">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,240" ColumnSpacing="8">
         <Button Classes="accent" Content="Open folder" Click="OnOpenFolder" />
         <Button Grid.Column="1" Content="Open files" Click="OnOpenFiles" />
-        <Button Grid.Column="2" Content="Look up tags" Click="OnLookUp" IsEnabled="{Binding CanLookUp}" ToolTip.Tip="Ctrl+L" />
-        <TextBlock Grid.Column="3" Classes="muted" Margin="8,0" VerticalAlignment="Center"
+        <Button Grid.Column="2" Content="Look up tags" Click="OnLookUp" IsEnabled="{Binding CanLookUp}" ToolTip.Tip="Ctrl+L. Select several files to look up whole albums." />
+        <Button Grid.Column="3" Content="Undo…" Click="OnUndo" ToolTip.Tip="Bring back the tags from before a save" />
+        <TextBlock Grid.Column="4" Classes="muted" Margin="8,0" VerticalAlignment="Center"
                    Text="{Binding Location}" ToolTip.Tip="{Binding Location}" TextTrimming="PrefixCharacterEllipsis" />
-        <CheckBox Grid.Column="4" Content="Include subfolders" IsChecked="{Binding IncludeSubfolders}" Margin="0,0,8,0" />
-        <TextBox Grid.Column="5" x:Name="FilterBox" PlaceholderText="Filter the list" Text="{Binding FilterText}" />
+        <CheckBox Grid.Column="5" Content="Include subfolders" IsChecked="{Binding IncludeSubfolders}" Margin="0,0,8,0" />
+        <TextBox Grid.Column="6" x:Name="FilterBox" PlaceholderText="Filter the list" Text="{Binding FilterText}" />
       </Grid>
     </Border>
 
@@ -74,7 +75,7 @@
     <!-- File list -->
     <Panel>
       <DataGrid x:Name="FileGrid" ItemsSource="{Binding Files}" SelectedItem="{Binding SelectedFile, Mode=TwoWay}"
-                AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" RowHeight="34"
+                AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" SelectionChanged="OnSelectionChanged" RowHeight="34"
                 CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True"
                 DoubleTapped="OnGridDoubleTapped">
         <DataGrid.Styles>

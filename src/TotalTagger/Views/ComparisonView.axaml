@@ -1,0 +1,47 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:TotalTagger.ViewModels"
+             x:Class="TotalTagger.Views.ComparisonView"
+             x:DataType="vm:Comparison">
+  <StackPanel Margin="20,12" Spacing="4">
+    <Grid ColumnDefinitions="110,*,40,*" Margin="0,0,0,4">
+      <TextBlock Grid.Column="1" Text="In the file" FontWeight="SemiBold" />
+      <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="12">
+        <TextBlock Text="New" FontWeight="SemiBold" VerticalAlignment="Center" />
+        <Button Content="Check all" Padding="8,2" FontSize="12" Command="{Binding ChooseAllCommand}" />
+        <Button Content="Uncheck all" Padding="8,2" FontSize="12" Command="{Binding ChooseNoneCommand}" />
+      </StackPanel>
+    </Grid>
+    <ItemsControl ItemsSource="{Binding Fields}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:FieldChoice">
+          <Grid ColumnDefinitions="110,*,40,*" MinHeight="32">
+            <TextBlock Classes="muted" Text="{Binding Name}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Text="{Binding CurrentValue}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            <CheckBox Grid.Column="2" IsChecked="{Binding IsChosen}" IsVisible="{Binding IsDifferent}" MinWidth="0"
+                      AutomationProperties.Name="{Binding Name}" />
+            <TextBlock Grid.Column="3" Text="{Binding NewValue}" TextWrapping="Wrap" VerticalAlignment="Center"
+                       IsVisible="{Binding IsDifferent}" />
+            <TextBlock Grid.Column="3" Classes="muted" Text="No change" VerticalAlignment="Center" IsVisible="{Binding !IsDifferent}" />
+          </Grid>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+    <Grid ColumnDefinitions="110,*,40,*" Margin="0,8,0,0">
+      <TextBlock Classes="muted" Text="Cover" Margin="0,8,0,0" />
+      <Border Grid.Column="1" Classes="artwork" Width="140" Height="140" CornerRadius="6" HorizontalAlignment="Left">
+        <Panel>
+          <PathIcon Width="40" Height="40" IsVisible="{Binding CurrentCover, Converter={x:Static ObjectConverters.IsNull}}" />
+          <Image Source="{Binding CurrentCover}" Stretch="Uniform" />
+        </Panel>
+      </Border>
+      <CheckBox Grid.Column="2" IsChecked="{Binding UseCover}" IsVisible="{Binding HasNewCover}" MinWidth="0"
+                VerticalAlignment="Top" AutomationProperties.Name="Cover" />
+      <Border Grid.Column="3" Classes="artwork" Width="140" Height="140" CornerRadius="6" HorizontalAlignment="Left"
+              IsVisible="{Binding HasNewCover}">
+        <Image Source="{Binding NewCover}" Stretch="Uniform" />
+      </Border>
+      <TextBlock Grid.Column="3" Classes="muted" Text="None found" Margin="0,8,0,0" IsVisible="{Binding !HasNewCover}" />
+    </Grid>
+  </StackPanel>
+</UserControl>

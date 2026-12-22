@@ -61,8 +61,11 @@ public sealed class TagLookup(HttpClient http, IReadOnlyList<ILookupSource> sour
         int IndexOf(Match match) => sources.TakeWhile(source => source.Name != match.Source).Count();
     }
 
-    public Task<Match> CompleteAsync(Match match, CancellationToken cancellationToken = default) =>
-        sources.First(source => source.Name == match.Source).CompleteAsync(match, cancellationToken);
+    public BatchLookup CreateBatch() => new(sources);
+
+    public Task<Match> CompleteAsync(Match match, CancellationToken cancellationToken = default) => match.IsComplete
+        ? Task.FromResult(match)
+        : sources.First(source => source.Name == match.Source).CompleteAsync(match, cancellationToken);
 
     /// <summary>Returns null when the service has no usable cover.</summary>
     public async Task<byte[]?> DownloadCoverAsync(Match match, bool thumbnail, CancellationToken cancellationToken = default)

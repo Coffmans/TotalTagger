@@ -5,19 +5,21 @@ using CommunityToolkit.Mvvm.Input;
 using TagDisplay.Core;
 using TagDisplay.Playback;
 using TotalTagger.Lookup;
+using TotalTagger.Undo;
 
 namespace TotalTagger.ViewModels;
 
 public sealed partial class MainWindowViewModel : ObservableObject
 {
     private readonly TagLookup _lookup;
+    private readonly UndoStore _undo;
     private readonly ObservableCollection<AudioFileRow> _rows = [];
     private IReadOnlyList<string> _openPaths = [];
     private CancellationTokenSource? _scan;
 
-    public MainWindowViewModel(IAudioPlayer player, TagLookup lookup)
+    public MainWindowViewModel(IAudioPlayer player, TagLookup lookup, UndoStore undo)
     {
-        _lookup = lookup;
+        (_lookup, _undo) = (lookup, undo);
         Player = new PlayerViewModel(player);
         Files = new DataGridCollectionView(_rows) { Filter = IsVisible };
     }
@@ -112,7 +114,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(IsScanning))]
     private void CancelScan() => _scan?.Cancel();
 
-    public bool CanLookUp => SelectedFile is { IsPlayable: true };
+    /// <summary>Every selected row, while <see cref="SelectedFile"/> is only the first.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanLookUp))]
+    public partial IReadOnlyList<AudioFileRow> SelectedFiles { get; set; } = [];
+
+    /// <summary>Unreadable files cannot be tagged.</summary>
+    public IReadOnlyList<AudioFileRow> FilesToLookUp =>
+        [.. (SelectedFiles.Count > 0 ? SelectedFiles : SelectedFile is { } file ? [file] : []).Where(row => row.IsPlayable)];
+
+    public bool CanLookUp => FilesToLookUp.Count > 0;
 
     private bool CanPlaySelected => SelectedFile is { IsPlayable: true };
 
@@ -123,19 +134,50 @@ public sealed partial class MainWindowViewModel : ObservableObject
     public async Task<LookupWindowViewModel> LookUpAsync(AudioFileRow file)
     {
         var details = await Task.Run(() => AudioFileReader.ReadDetails(file.Path));
-        return new LookupWindowViewModel(details, _lookup, edits => SaveAsync(file, details, edits));
+        return new LookupWindowViewModel(details, _lookup, edits => SaveAsync(file, details, edits, _undo.Begin()));
     }
 
-    private async Task SaveAsync(AudioFileRow file, AudioFileDetails original, TagEdits edits)
+    public BatchWindowViewModel LookUpBatch(IReadOnlyList<AudioFileRow> files) => new(files, _lookup, SaveAsync, _undo.Begin);
+
+    public UndoWindowViewModel ShowUndo() => new(_undo, UndoAsync);
+
+    private async Task SaveAsync(AudioFileRow file, AudioFileDetails original, TagEdits edits, UndoOperation undo)
     {
         await Player.WithFileClosedAsync(file, async () =>
         {
-            var saved = await Task.Run(() => TagWriter.Save(original, edits));
+            var saved = await Task.Run(() =>
+            {
+                undo.Record(original, edits);
+                return TagWriter.Save(original, edits);
+            });
             file.Update(saved.Summary);
             return saved;
         });
         Player.Refresh();
         Status = $"Saved {file.FileName}";
+    }
+
+    // Returns what could not be brought back, or null.
+    private async Task<string?> UndoAsync(UndoOperation operation, UndoFile file)
+    {
+        if (!File.Exists(file.Path)) return "The file is no longer there.";
+
+        var row = _rows.FirstOrDefault(row => Path.GetFullPath(row.Path) == file.Path);
+        return row is null ? (await UndoNowAsync()).Problem : await Player.WithFileClosedAsync(row, async () =>
+        {
+            var (saved, problem) = await UndoNowAsync();
+            if (saved is not null) row.Update(saved);
+            Player.Refresh();
+            return problem;
+        });
+
+        Task<(AudioFileSummary? Saved, string? Problem)> UndoNowAsync() => Task.Run<(AudioFileSummary?, string?)>(() =>
+        {
+            var current = AudioFileReader.ReadDetails(file.Path);
+            if (operation.CreatePlan(file, current) is not { } plan) return (null, "The file was changed again since.");
+            var saved = TagWriter.Save(current, plan.Edits).Summary;
+            return (saved, plan.Lost.Count == 0 ? null : $"The old value cannot be written back: {string.Join(", ", plan.Lost)}.");
+        });
     }
 
     private static string DescribeFolder(AudioFileSummary file, string? root)

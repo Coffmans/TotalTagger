@@ -6,7 +6,7 @@ namespace TotalTagger.Lookup;
 
 public sealed class ITunesSource(HttpClient http) : ILookupSource
 {
-    private readonly ServiceClient _client = new(http, "iTunes", JsonNamingPolicy.CamelCase);
+    private readonly ServiceClient _client = new(http, "iTunes", JsonNamingPolicy.CamelCase, TimeSpan.FromSeconds(3.1)); // 20 requests a minute.
 
     public string Name => "iTunes";
 
@@ -20,6 +20,24 @@ public sealed class ITunesSource(HttpClient http) : ILookupSource
 
     // The search already says everything.
     public Task<Match> CompleteAsync(Match match, CancellationToken cancellationToken) => Task.FromResult(match);
+
+    public async Task<IReadOnlyList<AlbumHit>> SearchAlbumsAsync(AlbumQuery query, CancellationToken cancellationToken)
+    {
+        var term = Uri.EscapeDataString($"{query.Artist} {query.Title}".Trim());
+        var url = $"https://itunes.apple.com/search?term={term}&media=music&entity=album&limit=25";
+        var answer = await _client.GetAsync<Answer>(url, cancellationToken).ConfigureAwait(false);
+        return [.. (answer.Results ?? []).Where(album => album.CollectionId is not null).Select(album => new AlbumHit(
+            IdOf(album.CollectionId), album.CollectionName ?? "", album.ArtistName ?? "", album.TrackCount ?? 0))];
+    }
+
+    public async Task<IReadOnlyList<Match>> GetAlbumAsync(string id, CancellationToken cancellationToken)
+    {
+        var answer = await _client.GetAsync<Answer>(
+            $"https://itunes.apple.com/lookup?id={id}&entity=song&limit=200", cancellationToken).ConfigureAwait(false);
+        return [.. (answer.Results ?? []).Where(song => song.Kind == "song").Select(CreateMatch)];
+    }
+
+    private static string IdOf(long? id) => (id ?? 0).ToString(CultureInfo.InvariantCulture);
 
     private Match CreateMatch(Song song)
     {
@@ -40,18 +58,19 @@ public sealed class ITunesSource(HttpClient http) : ILookupSource
         return new Match
         {
             Source = Name,
-            Id = (song.TrackId ?? 0).ToString(CultureInfo.InvariantCulture),
+            Id = IdOf(song.TrackId),
             Values = values,
             Duration = TimeSpan.FromMilliseconds(song.TrackTimeMillis ?? 0),
             Covers = artwork.Contains("100x100")
                 ? [new CoverLink(artwork.Replace("100x100", "300x300"), artwork.Replace("100x100", "1200x1200"))]
                 : [],
+            IsComplete = true,
         };
     }
 
     private sealed record Answer(List<Song>? Results);
     private sealed record Song(
-        string? Kind, long? TrackId, string? TrackName, string? ArtistName, string? CollectionName, string? CollectionArtistName,
+        string? Kind, long? TrackId, long? CollectionId, string? TrackName, string? ArtistName, string? CollectionName, string? CollectionArtistName,
         int? TrackNumber, int? TrackCount, int? DiscNumber, int? DiscCount, string? PrimaryGenreName, string? ReleaseDate,
         int? TrackTimeMillis, string? ArtworkUrl100);
 }

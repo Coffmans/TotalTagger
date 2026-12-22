@@ -3,6 +3,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using TagDisplay.Playback;
 using TotalTagger.Lookup;
+using TotalTagger.Undo;
 using TotalTagger.ViewModels;
 using TotalTagger.Views;
 
@@ -17,7 +18,7 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var player = new LibVlcAudioPlayer();
-            var viewModel = new MainWindowViewModel(player, TagLookup.CreateDefault());
+            var viewModel = new MainWindowViewModel(player, TagLookup.CreateDefault(), UndoStore.CreateDefault());
             desktop.MainWindow = new MainWindow { DataContext = viewModel };
 
             // The player never needs the UI thread, so waiting for it here cannot deadlock.
