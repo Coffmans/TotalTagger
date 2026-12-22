@@ -6,7 +6,7 @@ if (Test-Path $folder) { throw "TotalTagger is already installed in $folder." }
 
 $install = Start-Process $setup '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER' -Wait -PassThru
 if ($install.ExitCode -ne 0) { throw "Installing failed with exit code $($install.ExitCode)." }
-foreach ($file in 'TotalTagger.exe', 'fpcalc.exe', 'THIRD-PARTY-NOTICES.txt') {
+foreach ($file in 'TotalTagger.exe', 'fpcalc.exe', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt') {
     if (-not (Test-Path (Join-Path $folder $file))) { throw "$file was not installed." }
 }
 if (-not (Get-ChildItem $folder -Recurse -Filter libvlc.dll)) { throw 'LibVLC was not installed.' }
