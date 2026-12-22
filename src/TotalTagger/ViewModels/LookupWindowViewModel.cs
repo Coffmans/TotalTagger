@@ -62,7 +62,7 @@ public sealed partial class LookupWindowViewModel : ObservableObject, IDisposabl
     public partial bool IsLoading { get; private set; }
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(SearchCommand))]
+    [NotifyCanExecuteChangedFor(nameof(SaveCommand), nameof(SearchCommand), nameof(RecognizeCommand))]
     public partial bool IsSaving { get; private set; }
 
     [ObservableProperty]
@@ -101,6 +101,41 @@ public sealed partial class LookupWindowViewModel : ObservableObject, IDisposabl
         {
             // The window was closed.
         }
+    }
+
+    private bool CanRecognize => !IsSaving;
+
+    /// <summary>Adds what the file sounds like to the matches.</summary>
+    [RelayCommand(CanExecute = nameof(CanRecognize))]
+    private async Task RecognizeAsync()
+    {
+        Error = null;
+        Status = "Listening to the file…";
+        try
+        {
+            var found = await _lookup.RecognizeAsync(_details.Summary, _closed.Token);
+            foreach (var match in found)
+            {
+                // The search may have found it too.
+                if (Matches.FirstOrDefault(item => IsSame(item.Match, match)) is { } known) Matches.Remove(known);
+                Insert(match);
+            }
+
+            Status = found.Count == 0 ? "AcoustID does not know this recording." : $"This sounds like {found[0][EditableTag.Artist]} – {found[0][EditableTag.Title]}.";
+            if (found.Count > 0) SelectedMatch = Matches.First(item => item.Match == found[0]);
+        }
+        catch (LookupException exception)
+        {
+            Status = "";
+            Error = exception.Message;
+        }
+        catch (OperationCanceledException)
+        {
+            // The window was closed.
+        }
+
+        static bool IsSame(Match first, Match second) => first.Source == second.Source && first.Id == second.Id
+            && first[EditableTag.Title] == second[EditableTag.Title];
     }
 
     private void Insert(Match match)

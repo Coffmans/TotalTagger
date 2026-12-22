@@ -18,11 +18,12 @@
           <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FileName}" />
           <TextBlock Grid.Column="1" Classes="muted" Text="{Binding DurationText}" />
         </Grid>
-        <Grid ColumnDefinitions="*,*,*,Auto" ColumnSpacing="8">
+        <Grid ColumnDefinitions="*,*,*,Auto,Auto" ColumnSpacing="8">
           <TextBox Text="{Binding Title}" PlaceholderText="Title" ToolTip.Tip="Title" AutomationProperties.Name="Title" />
           <TextBox Grid.Column="1" Text="{Binding Artist}" PlaceholderText="Artist" ToolTip.Tip="Artist" AutomationProperties.Name="Artist" />
           <TextBox Grid.Column="2" Text="{Binding Album}" PlaceholderText="Album" ToolTip.Tip="Album" AutomationProperties.Name="Album" />
           <Button Grid.Column="3" Content="Search" Command="{Binding SearchCommand}" IsDefault="True" />
+          <Button Grid.Column="4" Content="Identify by sound" Command="{Binding RecognizeCommand}" ToolTip.Tip="Finds out which song this is, even without tags" />
         </Grid>
       </StackPanel>
     </Border>
@@ -65,6 +66,7 @@
             </ListBox.ItemTemplate>
           </ListBox>
           <ProgressBar IsIndeterminate="True" VerticalAlignment="Top" IsVisible="{Binding SearchCommand.IsRunning}" />
+          <ProgressBar IsIndeterminate="True" VerticalAlignment="Top" IsVisible="{Binding RecognizeCommand.IsRunning}" />
         </Panel>
       </Border>
 

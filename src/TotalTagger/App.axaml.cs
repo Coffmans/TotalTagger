@@ -18,7 +18,9 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             var player = new LibVlcAudioPlayer();
-            var viewModel = new MainWindowViewModel(player, TagLookup.CreateDefault(), UndoStore.CreateDefault(), new RecycleBin());
+            var keys = KeyStore.CreateDefault();
+            var viewModel = new MainWindowViewModel(
+                player, TagLookup.Create(KeyStore.Complete(keys.Load())), UndoStore.CreateDefault(), new RecycleBin(), keys);
             desktop.MainWindow = new MainWindow { DataContext = viewModel };
 
             // The player never needs the UI thread, so waiting for it here cannot deadlock.

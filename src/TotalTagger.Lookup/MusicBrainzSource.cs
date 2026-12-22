@@ -35,16 +35,25 @@ public sealed class MusicBrainzSource(HttpClient http) : ILookupSource
         var found = await FindAsync(likely, cancellationToken).ConfigureAwait(false);
         if (found.Count == 0) found = await FindAsync(search, cancellationToken).ConfigureAwait(false);
 
-        return
-        [
-            .. found
-                .SelectMany(recording => (recording.Releases ?? []).Select(release => (Recording: recording, Release: release)))
-                .OrderByDescending(item => item.Release.Status == "Official")
-                .ThenByDescending(item => item.Release.ReleaseGroup is { PrimaryType: "Album", SecondaryTypes: null or [] })
-                .ThenBy(item => item.Release.Date is { Length: > 0 } date ? date : "9999", StringComparer.Ordinal)
-                .Select(item => CreateMatch(item.Recording, item.Release)),
-        ];
+        return CreateMatches(found);
     }
+
+    /// <summary>Returns a recording once for each release it is on, the likeliest first.</summary>
+    public async Task<IReadOnlyList<Match>> GetRecordingAsync(string id, CancellationToken cancellationToken) => CreateMatches(
+    [
+        await _client.GetAsync<Recording>(
+            $"{Address}/recording/{Uri.EscapeDataString(id)}?inc=artist-credits+releases+media+release-groups+isrcs&fmt=json", cancellationToken).ConfigureAwait(false),
+    ]);
+
+    private IReadOnlyList<Match> CreateMatches(IEnumerable<Recording> recordings) =>
+    [
+        .. recordings
+            .SelectMany(recording => (recording.Releases ?? []).Select(release => (Recording: recording, Release: release)))
+            .OrderByDescending(item => item.Release.Status == "Official")
+            .ThenByDescending(item => item.Release.ReleaseGroup is { PrimaryType: "Album", SecondaryTypes: null or [] })
+            .ThenBy(item => item.Release.Date is { Length: > 0 } date ? date : "9999", StringComparer.Ordinal)
+            .Select(item => CreateMatch(item.Recording, item.Release)),
+    ];
 
     public async Task<Match> CompleteAsync(Match match, CancellationToken cancellationToken)
     {

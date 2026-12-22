@@ -1,0 +1,42 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:TotalTagger.ViewModels"
+        x:Class="TotalTagger.Views.SettingsWindow"
+        x:DataType="vm:SettingsWindowViewModel"
+        Title="Settings - TotalTagger"
+        Icon="/Assets/icon.ico"
+        Width="560" SizeToContent="Height" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+
+  <StackPanel Margin="20" Spacing="16">
+    <TextBlock TextWrapping="Wrap" Text="MusicBrainz, Deezer and iTunes work without a key. These services need one, which is free. Leave a box empty to do without that service." />
+
+    <StackPanel Spacing="4">
+      <TextBlock Text="Discogs personal access token" FontWeight="SemiBold" />
+      <TextBox x:Name="DiscogsBox" Text="{Binding Discogs}" PasswordChar="•" AutomationProperties.Name="Discogs personal access token" />
+      <HyperlinkButton Padding="0" Content="Get a token from Discogs" NavigateUri="https://www.discogs.com/settings/developers" />
+    </StackPanel>
+
+    <StackPanel Spacing="4">
+      <TextBlock Text="Last.fm API key" FontWeight="SemiBold" />
+      <TextBox Text="{Binding LastFm}" PasswordChar="•" AutomationProperties.Name="Last.fm API key" />
+      <HyperlinkButton Padding="0" Content="Get a key from Last.fm" NavigateUri="https://www.last.fm/api/account/create" />
+    </StackPanel>
+
+    <StackPanel Spacing="4">
+      <TextBlock Text="AcoustID application key" FontWeight="SemiBold" />
+      <TextBox Text="{Binding AcoustId}" PasswordChar="•" PlaceholderText="{Binding AcoustIdHint}" AutomationProperties.Name="AcoustID application key" />
+      <TextBlock Classes="muted" FontSize="12" Text="Recognizes a song by its sound, even without any tags." TextWrapping="Wrap" />
+      <HyperlinkButton Padding="0" Content="Get a key from AcoustID" NavigateUri="https://acoustid.org/new-application" />
+    </StackPanel>
+
+    <TextBlock Classes="muted" Text="{Binding Storage}" TextWrapping="Wrap" />
+    <TextBlock Text="{Binding Problems}" TextWrapping="Wrap" Foreground="{DynamicResource ErrorBrush}"
+               IsVisible="{Binding Problems, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+      <TextBlock Classes="muted" Text="{Binding Status}" VerticalAlignment="Center" />
+      <Button Grid.Column="1" Classes="accent" Content="Save" Command="{Binding SaveCommand}" IsDefault="True" />
+      <Button Grid.Column="2" Content="Cancel" Click="OnClose" IsCancel="True" />
+    </Grid>
+  </StackPanel>
+</Window>

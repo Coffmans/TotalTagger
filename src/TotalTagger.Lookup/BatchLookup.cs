@@ -16,7 +16,7 @@ public sealed record BatchAnswer(IReadOnlyList<FileMatch> Files, IReadOnlyList<s
 /// The services are asked one after the other, and only while there is no strong match. That keeps a large batch
 /// within what they allow.
 /// </remarks>
-public sealed partial class BatchLookup(IReadOnlyList<ILookupSource> sources)
+public sealed partial class BatchLookup(IReadOnlyList<ILookupSource> sources, AudioRecognizer? recognizer = null)
 {
     private const int AlbumsPerSource = 2;
     private const int SmallestAlbum = 3;
@@ -26,7 +26,7 @@ public sealed partial class BatchLookup(IReadOnlyList<ILookupSource> sources)
     // Just too low for a strong match.
     private const double Doubtful = 0.89;
 
-    private readonly Dictionary<ILookupSource, int> _failures = [];
+    private readonly Dictionary<object, int> _failures = [];
 
     public async IAsyncEnumerable<BatchAnswer> SearchAsync(
         IEnumerable<AudioFileSummary> files, [EnumeratorCancellation] CancellationToken cancellationToken = default)
@@ -81,7 +81,15 @@ public sealed partial class BatchLookup(IReadOnlyList<ILookupSource> sources)
             if (best is { Confidence: Confidence.Strong }) break;
         }
 
-        if (best is null or { Confidence: Confidence.Weak }) return null;
+        if (best is null or { Confidence: Confidence.Weak })
+        {
+            // The last resort, because it has to read the file.
+            if (recognizer is null) return null;
+            var heard = await TryAsync(recognizer, recognizer.Name, () => recognizer.RecognizeAsync(file, cancellationToken), problems).ConfigureAwait(false);
+            if (heard is not [var first, ..]) return null;
+            (best, bestSource) = (first, sources.First(source => source.Name == first.Source));
+        }
+
         return best.IsComplete ? best : await TryAsync(bestSource!, () => bestSource!.CompleteAsync(best, cancellationToken), problems).ConfigureAwait(false) ?? best;
     }
 
@@ -171,7 +179,10 @@ public sealed partial class BatchLookup(IReadOnlyList<ILookupSource> sources)
     private static bool IsStrong(FileMatch match) => match.Match is { Confidence: Confidence.Strong };
 
     // Stops asking a service that keeps failing, because each attempt takes time.
-    private async Task<T?> TryAsync<T>(ILookupSource source, Func<Task<T>> ask, List<string> problems) where T : class
+    private Task<T?> TryAsync<T>(ILookupSource source, Func<Task<T>> ask, List<string> problems) where T : class =>
+        TryAsync(source, source.Name, ask, problems);
+
+    private async Task<T?> TryAsync<T>(object source, string name, Func<Task<T>> ask, List<string> problems) where T : class
     {
         if (_failures.GetValueOrDefault(source) >= FailuresBeforeSkipping) return null;
         try
@@ -180,10 +191,15 @@ public sealed partial class BatchLookup(IReadOnlyList<ILookupSource> sources)
             _failures[source] = 0;
             return answer;
         }
+        catch (LookupException exception) when (exception.IsAboutFile)
+        {
+            problems.Add(exception.Message);
+            return null;
+        }
         catch (LookupException exception)
         {
             var failures = _failures[source] = _failures.GetValueOrDefault(source) + 1;
-            problems.Add(failures < FailuresBeforeSkipping ? exception.Message : $"{source.Name} kept failing, so the rest was looked up without it.");
+            problems.Add(failures < FailuresBeforeSkipping ? exception.Message : $"{name} kept failing, so the rest was looked up without it.");
             return null;
         }
     }
