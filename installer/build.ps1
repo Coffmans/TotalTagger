@@ -27,6 +27,7 @@ if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '30179d3d0dc4cc92f1a0995c1a2e
 Expand-Archive $zip $artifacts -Force
 Copy-Item (Join-Path $artifacts "$name\fpcalc.exe") $files
 Copy-Item (Join-Path $PSScriptRoot 'THIRD-PARTY-NOTICES.txt') $files
+Copy-Item (Join-Path $root 'LICENSE.txt') $files
 
 $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
     Where-Object { Test-Path $_ } | Select-Object -First 1

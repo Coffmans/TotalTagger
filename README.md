@@ -99,3 +99,7 @@ To include an AcoustID key for all users, add it as a repository secret named `A
 | `tests/TotalTagger.Tests` | Tests, including the real window run without a display |
 | `installer` | The Windows installer |
 | `external/TagDisplay` | TagDisplay, fixed at one version. TotalTagger uses its `Core` and `Playback` libraries. |
+
+## License
+
+TotalTagger is licensed under the [Apache License 2.0](LICENSE.txt). The libraries and programs it includes have their own licenses, listed in [THIRD-PARTY-NOTICES.txt](installer/THIRD-PARTY-NOTICES.txt).
