@@ -8,7 +8,8 @@ namespace TotalTagger.Lookup;
 public sealed record LookupResult(IReadOnlyList<Match> Matches, IReadOnlyList<string> Problems);
 
 /// <summary>Asks every service about a track.</summary>
-public sealed class TagLookup(HttpClient http, IReadOnlyList<ILookupSource> sources)
+/// <param name="recognizer">Null when there is no key for it.</param>
+public sealed class TagLookup(HttpClient http, IReadOnlyList<ILookupSource> sources, AudioRecognizer? recognizer = null)
 {
     private const int MatchesPerSource = 5;
     private const double LowestScore = 0.4;
@@ -16,8 +17,8 @@ public sealed class TagLookup(HttpClient http, IReadOnlyList<ILookupSource> sour
     /// <summary>What the services see. MusicBrainz asks for a name that identifies the program.</summary>
     private const string ClientName = "AudioTagLookup/1.0";
 
-    /// <summary>The services that need no account.</summary>
-    public static TagLookup CreateDefault()
+    /// <summary>The services that need no key, and those the user has a key for.</summary>
+    public static TagLookup Create(ServiceKeys keys)
     {
         var http = new HttpClient
         {
@@ -25,8 +26,25 @@ public sealed class TagLookup(HttpClient http, IReadOnlyList<ILookupSource> sour
             MaxResponseContentBufferSize = 20 * 1024 * 1024,
         };
         http.DefaultRequestHeaders.UserAgent.ParseAdd(ClientName);
-        return new TagLookup(http, [new MusicBrainzSource(http), new DeezerSource(http), new ITunesSource(http)]);
+        var musicBrainz = new MusicBrainzSource(http);
+        List<ILookupSource> sources = [musicBrainz, new DeezerSource(http), new ITunesSource(http)];
+        if (keys.Discogs.Length > 0) sources.Add(new DiscogsSource(http, keys.Discogs));
+        if (keys.LastFm.Length > 0) sources.Add(new LastFmSource(http, keys.LastFm));
+        return new TagLookup(http, sources,
+            keys.AcoustId.Length > 0 ? new AudioRecognizer(http, keys.AcoustId, musicBrainz, Fpcalc.CreateAsync) : null);
     }
+
+    public bool CanRecognize => recognizer is not null;
+
+    /// <summary>The services that have a key, to check it.</summary>
+    public IEnumerable<IKeyedService> KeyedServices =>
+        [.. sources.OfType<IKeyedService>(), .. recognizer is null ? Array.Empty<IKeyedService>() : [recognizer]];
+
+    /// <summary>Finds out by its sound which recording a file has.</summary>
+    /// <exception cref="LookupException">That was not possible.</exception>
+    public Task<IReadOnlyList<Match>> RecognizeAsync(AudioFileSummary file, CancellationToken cancellationToken = default) =>
+        recognizer?.RecognizeAsync(file, cancellationToken)
+        ?? throw new LookupException("To recognize songs by their sound, add an AcoustID key in Settings.");
 
     public async Task<LookupResult> SearchAsync(TrackQuery query, CancellationToken cancellationToken = default)
     {
@@ -61,7 +79,7 @@ public sealed class TagLookup(HttpClient http, IReadOnlyList<ILookupSource> sour
         int IndexOf(Match match) => sources.TakeWhile(source => source.Name != match.Source).Count();
     }
 
-    public BatchLookup CreateBatch() => new(sources);
+    public BatchLookup CreateBatch() => new(sources, recognizer);
 
     public Task<Match> CompleteAsync(Match match, CancellationToken cancellationToken = default) => match.IsComplete
         ? Task.FromResult(match)

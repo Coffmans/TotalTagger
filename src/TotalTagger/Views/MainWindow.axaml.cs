@@ -83,6 +83,9 @@ public partial class MainWindow : Window
     private async void OnUndo(object? sender, RoutedEventArgs e) =>
         await ShowAsync(new UndoWindow { DataContext = ViewModel.ShowUndo() });
 
+    private async void OnSettings(object? sender, RoutedEventArgs e) =>
+        await new SettingsWindow { DataContext = ViewModel.ShowSettings() }.ShowDialog(this);
+
     private async void OnFindDuplicates(object? sender, RoutedEventArgs e) =>
         await ShowAsync(new DuplicatesWindow { DataContext = ViewModel.FindDuplicates() });
 

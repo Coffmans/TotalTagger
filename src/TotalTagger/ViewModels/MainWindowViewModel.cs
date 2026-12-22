@@ -11,7 +11,9 @@ namespace TotalTagger.ViewModels;
 
 public sealed partial class MainWindowViewModel : ObservableObject
 {
-    private readonly TagLookup _lookup;
+    private readonly KeyStore? _keyStore;
+    private TagLookup _lookup;
+    private ServiceKeys _keys;
     private readonly UndoStore _undo;
     private readonly IRecycleBin _recycleBin;
     private const int CoversAtOnce = 8;
@@ -20,9 +22,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
     private IReadOnlyList<string> _openPaths = [];
     private CancellationTokenSource? _scan;
 
-    public MainWindowViewModel(IAudioPlayer player, TagLookup lookup, UndoStore undo, IRecycleBin recycleBin)
+    public MainWindowViewModel(IAudioPlayer player, TagLookup lookup, UndoStore undo, IRecycleBin recycleBin, KeyStore? keyStore = null)
     {
-        (_lookup, _undo, _recycleBin) = (lookup, undo, recycleBin);
+        (_lookup, _undo, _recycleBin, _keyStore) = (lookup, undo, recycleBin, keyStore);
+        _keys = keyStore?.Load() ?? new ServiceKeys();
         Player = new PlayerViewModel(player);
         Files = new DataGridCollectionView(_rows) { Filter = IsVisible };
     }
@@ -213,6 +216,12 @@ public sealed partial class MainWindowViewModel : ObservableObject
         Player.Refresh();
         Status = $"Saved {file.FileName}";
     }
+
+    public SettingsWindowViewModel ShowSettings() => new(_keys, keys => TagLookup.Create(KeyStore.Complete(keys)), (keys, lookup) =>
+    {
+        (_keys, _lookup) = (keys, lookup);
+        _keyStore?.Save(keys);
+    });
 
     /// <summary>Compares every file in the list, whatever the filter shows.</summary>
     public DuplicatesWindowViewModel FindDuplicates() => new([.. _rows], Player.PlayOrPauseAsync, RecycleAsync);

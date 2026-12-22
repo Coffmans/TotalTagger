@@ -1,0 +1,17 @@
+TotalTagger includes these programs and libraries, each under its own license:
+
+LibVLC and its plugins        LGPL 2.1 or later   https://code.videolan.org/videolan/vlc
+LibVLCSharp                   LGPL 2.1 or later   https://code.videolan.org/videolan/LibVLCSharp
+Chromaprint (fpcalc.exe)      LGPL 2.1 or later   https://github.com/acoustid/chromaprint
+FFmpeg (inside fpcalc.exe)    LGPL 2.1 or later   https://ffmpeg.org
+TagLib#                       LGPL 2.1            https://github.com/mono/taglib-sharp
+Audio Tools Library (ATL)     MIT                 https://github.com/Zeugma440/atldotnet
+Avalonia                      MIT                 https://github.com/AvaloniaUI/Avalonia
+SkiaSharp and HarfBuzzSharp   MIT                 https://github.com/mono/SkiaSharp
+.NET and its Community Toolkit  MIT               https://github.com/dotnet
+Inter font                    OFL 1.1             https://github.com/rsms/inter
+
+The libraries under the LGPL are separate files that you can replace with your own versions.
+
+Tags and covers come from MusicBrainz, the Cover Art Archive, Deezer, iTunes, Discogs, Last.fm and
+AcoustID. TotalTagger is not affiliated with or endorsed by any of them.

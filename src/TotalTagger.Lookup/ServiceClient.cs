@@ -4,7 +4,17 @@ using System.Text.Json;
 namespace TotalTagger.Lookup;
 
 /// <summary>A service could not answer. The message explains why, in words for the user.</summary>
-public sealed class LookupException(string message, Exception? innerException = null) : Exception(message, innerException);
+public sealed class LookupException(string message, Exception? innerException = null) : Exception(message, innerException)
+{
+    /// <summary>The user has to enter another key.</summary>
+    public bool IsKeyRejected { get; private init; }
+
+    /// <summary>Only this file is the problem, so others may work.</summary>
+    public bool IsAboutFile { get; init; }
+
+    internal static LookupException KeyRejected(string service) =>
+        new($"{service} does not accept your key. Check it in Settings.") { IsKeyRejected = true };
+}
 
 /// <summary>Fetches JSON from one service.</summary>
 internal sealed class ServiceClient(HttpClient http, string service, JsonNamingPolicy naming, TimeSpan minimumInterval = default)
@@ -17,19 +27,30 @@ internal sealed class ServiceClient(HttpClient http, string service, JsonNamingP
     private readonly SemaphoreSlim _gate = new(1);
     private long _lastRequest;
 
+    /// <summary>The header that has the key, for services that want it there.</summary>
+    public string? Authorization { get; init; }
+
+    /// <summary>The service explains errors in its answer, so the caller looks at them.</summary>
+    public bool ReadsErrors { get; init; }
+
     public async Task<T> GetAsync<T>(string url, CancellationToken cancellationToken)
     {
         try
         {
             using var response = await SendAsync(url, cancellationToken).ConfigureAwait(false);
 
+            if (Authorization is not null && response.StatusCode is (HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden))
+            {
+                throw LookupException.KeyRejected(service);
+            }
+
             // Apple answers 403 when it gets too many requests.
-            if (IsBusy(response) || response.StatusCode == HttpStatusCode.Forbidden)
+            if (IsBusy(response) || (response.StatusCode == HttpStatusCode.Forbidden && !ReadsErrors))
             {
                 throw new LookupException($"{service} is busy. Try again in a minute.");
             }
 
-            response.EnsureSuccessStatusCode();
+            if (!ReadsErrors || (int)response.StatusCode >= 500) response.EnsureSuccessStatusCode();
             var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             return JsonSerializer.Deserialize<T>(text, _json) ?? throw new JsonException("Empty response");
         }
@@ -54,7 +75,9 @@ internal sealed class ServiceClient(HttpClient http, string service, JsonNamingP
         for (var attempt = 1;; attempt++)
         {
             await WaitForTurnAsync(cancellationToken).ConfigureAwait(false);
-            var response = await http.GetAsync(url, cancellationToken).ConfigureAwait(false);
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            if (Authorization is not null) request.Headers.TryAddWithoutValidation("Authorization", Authorization);
+            var response = await http.SendAsync(request, cancellationToken).ConfigureAwait(false);
             var delay = response.Headers.RetryAfter?.Delta ?? DefaultRetryDelay;
             if (!IsBusy(response) || attempt == Attempts || delay > LongestRetryDelay) return response;
 

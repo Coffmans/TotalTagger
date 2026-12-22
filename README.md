@@ -2,19 +2,41 @@
 
 Finds and fixes the tags of a whole music library, using online music services.
 
-**This version is being rebuilt.** It opens a folder, lists and plays the audio files in it, looks up their tags, and helps with cleaning up. The original Windows Forms version is [here](https://github.com/Coffmans/TotalTagger/tree/3d78e03); it has bugs that can damage artist, genre and cover tags, so use it with care.
+It opens a folder, lists and plays the audio files in it, looks up their tags, and helps with cleaning up. Changes can be undone.
+
+This is version 3, written from scratch. The original Windows Forms version is [here](https://github.com/Coffmans/TotalTagger/tree/3d78e03); it has bugs that can damage artist, genre and cover tags, so use it with care.
 
 For viewing or editing one file at a time, see [TagDisplay](https://github.com/Coffmans/TagDisplay). Both apps share the same code for reading, saving and playing files.
 
+## Installing
+
+Download the installer from the [releases](https://github.com/Coffmans/TotalTagger/releases). It needs 64-bit Windows 10 or 11, but no administrator rights, and installs for your Windows account only.
+
+The installer is not signed, so Windows may show "Windows protected your PC". Choose **More info**, then **Run anyway**.
+
+Uninstalling keeps your keys and the undo history. To remove those too, delete the `TotalTagger` folder in `%LOCALAPPDATA%`.
+
 ## Looking up tags
 
-Select a file and choose **Look up tags** (Ctrl+L). TotalTagger searches these services, which need no account:
+Select a file and choose **Look up tags** (Ctrl+L). TotalTagger searches these services, which need no key:
 
 - [MusicBrainz](https://musicbrainz.org), with covers from the [Cover Art Archive](https://coverartarchive.org)
 - [Deezer](https://www.deezer.com)
 - iTunes
 
-It sends them the title, artist and album you search for, never the file itself. Each match gets a score for how well its title, artist, album and length fit the file. You see the current and new tags side by side, and only the ones you check are saved. They are checked for you only when the match is strong.
+These need a free key, which you enter under **More > Settings…**:
+
+| Service | Good for | Key |
+|---|---|---|
+| [Discogs](https://www.discogs.com) | Vinyl and rare releases | [Personal access token](https://www.discogs.com/settings/developers) |
+| [Last.fm](https://www.last.fm) | Songs the others don't have | [API key](https://www.last.fm/api/account/create) |
+| [AcoustID](https://acoustid.org) | Recognizing a song by its sound | [Application key](https://acoustid.org/new-application) |
+
+Keys are stored encrypted, so only your Windows account on that computer can read them. On other systems they are forgotten when you close the app.
+
+**Identify by sound** finds out which song a file is, even when it has no tags. When you look up many files, that happens by itself for files that no other service finds.
+
+TotalTagger sends the title, artist and album you search for, never the file itself. AcoustID gets a fingerprint of the sound, from which the music can't be recreated. Each match gets a score for how well its title, artist, album and length fit the file. You see the current and new tags side by side, and only the ones you check are saved. They are checked for you only when the match is strong.
 
 To look up many files, select them first (Ctrl+A selects all). Files of the same album are matched together, so they get tags from the same release. The results are sorted into strong matches, matches that need your review, and files without a match. Nothing is saved until you choose **Save**.
 
@@ -54,7 +76,19 @@ dotnet run --project src/TotalTagger
 dotnet test
 ```
 
-On Linux and macOS, playback needs VLC to be installed.
+On Linux and macOS, playback needs VLC to be installed. Identifying by sound needs [fpcalc](https://acoustid.org/chromaprint), next to the app or in the `PATH`. The installer includes it.
+
+### The installer
+
+With [Inno Setup 6](https://jrsoftware.org/isinfo.php) installed, this makes the installer in `artifacts`:
+
+```powershell
+.\installer\build.ps1
+```
+
+GitHub Actions does the same for every push. To publish a version, set `Version` in `src/TotalTagger/TotalTagger.csproj` and push a tag with the same number, such as `v3.0.0`. That drafts a release with the installer, for you to check and publish.
+
+To include an AcoustID key for all users, add it as a repository secret named `ACOUSTID_KEY`. It identifies the app, and anyone can find it in the installed files.
 
 ## Project layout
 
@@ -63,4 +97,5 @@ On Linux and macOS, playback needs VLC to be installed.
 | `src/TotalTagger` | The [Avalonia](https://avaloniaui.net) desktop app |
 | `src/TotalTagger.Lookup` | Searching the music services, scoring what they find, and finding duplicates |
 | `tests/TotalTagger.Tests` | Tests, including the real window run without a display |
+| `installer` | The Windows installer |
 | `external/TagDisplay` | TagDisplay, fixed at one version. TotalTagger uses its `Core` and `Playback` libraries. |

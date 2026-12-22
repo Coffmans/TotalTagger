@@ -27,6 +27,8 @@
               <MenuItem Header="Remove all tags…" Click="OnRemoveTags" IsEnabled="{Binding CanLookUp}" />
               <Separator />
               <MenuItem Header="Undo…" Click="OnUndo" />
+              <Separator />
+              <MenuItem Header="Settings…" Click="OnSettings" />
             </MenuFlyout>
           </DropDownButton.Flyout>
         </DropDownButton>
