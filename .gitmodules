@@ -1,0 +1,3 @@
+[submodule "external/TagDisplay"]
+	path = external/TagDisplay
+	url = https://github.com/Coffmans/TagDisplay.git
