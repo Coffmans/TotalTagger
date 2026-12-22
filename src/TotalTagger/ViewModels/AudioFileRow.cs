@@ -5,13 +5,16 @@ using TagDisplay.Playback;
 namespace TotalTagger.ViewModels;
 
 /// <summary>One row of the main grid.</summary>
-public sealed class AudioFileRow(AudioFileSummary summary) : ObservableObject, IPlayableFile
+public sealed class AudioFileRow(AudioFileSummary summary, string folder) : ObservableObject, IPlayableFile
 {
     public AudioFileSummary Summary { get; } = summary;
 
     public string Path => Summary.Path;
     public string FileName => Summary.FileName;
-    public string Folder => Summary.Folder;
+
+    /// <summary>Relative to the folder that was opened, if there is only one.</summary>
+    public string Folder { get; } = folder;
+
     public string Title => Summary.Title;
     public string Artist => Summary.Artist;
     public string Album => Summary.Album;

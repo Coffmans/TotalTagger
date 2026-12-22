@@ -61,6 +61,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
         _scan = scan;
 
         _openPaths = paths;
+        var root = paths.Count == 1 && Directory.Exists(paths[0]) ? paths[0] : null;
         Location = paths.Count == 1 ? paths[0] : $"{paths.Count} items";
         SelectedFile = null;
         _rows.Clear();
@@ -76,7 +77,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 // A newer scan owns the list now.
                 if (_scan != scan) return;
 
-                foreach (var file in batch.Files) _rows.Add(new AudioFileRow(file));
+                foreach (var file in batch.Files) _rows.Add(new AudioFileRow(file, DescribeFolder(file, root)));
                 HasFiles = _rows.Count > 0;
                 ScanProgress = batch.Total == 0 ? 1 : (double)batch.Completed / batch.Total;
                 Status = $"Reading {batch.Completed} of {batch.Total}";
@@ -111,6 +112,13 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     [RelayCommand(CanExecute = nameof(CanPlaySelected))]
     private Task PlaySelectedAsync() => Player.PlayOrPauseAsync(SelectedFile!);
+
+    private static string DescribeFolder(AudioFileSummary file, string? root)
+    {
+        if (root is null) return file.Folder;
+        var folder = Path.GetRelativePath(root, file.Folder);
+        return folder == "." ? "" : folder;
+    }
 
     private string DescribeResult()
     {

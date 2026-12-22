@@ -62,6 +62,10 @@ public class MainWindowTests
         viewModel.FilterText = "second album";
 
         Assert.Equal("three.ogg", Assert.Single(viewModel.Files.Cast<AudioFileRow>()).FileName);
+
+        // The path of the library itself is the same for every file.
+        viewModel.FilterText = Path.GetFileName(library.Path);
+        Assert.Empty(viewModel.Files);
         window.Close();
     }
 
