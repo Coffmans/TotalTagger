@@ -121,7 +121,7 @@ public class MainWindowTests
 
     private static (MainWindow Window, MainWindowViewModel ViewModel) Show(IAudioPlayer player)
     {
-        var viewModel = new MainWindowViewModel(player, new TagLookup(new HttpClient(), []), new UndoStore("unused"));
+        var viewModel = new MainWindowViewModel(player, new TagLookup(new HttpClient(), []), new UndoStore("unused"), new FakeRecycleBin());
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         return (window, viewModel);

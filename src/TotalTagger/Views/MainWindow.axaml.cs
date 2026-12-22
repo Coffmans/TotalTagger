@@ -74,8 +74,26 @@ public partial class MainWindow : Window
     private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e) =>
         ViewModel.SelectedFiles = [.. FileGrid.SelectedItems.OfType<AudioFileRow>()];
 
+    private void OnShowChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        // Also raised while the window is being created.
+        if (DataContext is MainWindowViewModel viewModel) viewModel.Show = (ListFilter)ShowBox.SelectedIndex;
+    }
+
     private async void OnUndo(object? sender, RoutedEventArgs e) =>
-        await new UndoWindow { DataContext = ViewModel.ShowUndo() }.ShowDialog(this);
+        await ShowAsync(new UndoWindow { DataContext = ViewModel.ShowUndo() });
+
+    private async void OnFindDuplicates(object? sender, RoutedEventArgs e) =>
+        await ShowAsync(new DuplicatesWindow { DataContext = ViewModel.FindDuplicates() });
+
+    private async void OnRemoveTags(object? sender, RoutedEventArgs e) =>
+        await ShowAsync(new RemoveTagsWindow { DataContext = ViewModel.RemoveTags(ViewModel.FilesToLookUp) });
+
+    private async Task ShowAsync(Window dialog)
+    {
+        await dialog.ShowDialog(this);
+        if (ViewModel.Show != ListFilter.All) await ViewModel.RefreshListAsync();
+    }
 
     private async void OnLookUp(object? sender, RoutedEventArgs e) => await LookUpAsync();
 
@@ -85,12 +103,12 @@ public partial class MainWindow : Window
         var files = ViewModel.FilesToLookUp;
         if (files.Count > 1)
         {
-            await new BatchWindow { DataContext = ViewModel.LookUpBatch(files), LookUpAlone = ViewModel.LookUpAsync }.ShowDialog(this);
+            await ShowAsync(new BatchWindow { DataContext = ViewModel.LookUpBatch(files), LookUpAlone = ViewModel.LookUpAsync });
             return;
         }
 
         var lookup = await ViewModel.LookUpAsync(files[0]);
-        if (OwnedWindows.Count == 0) await new LookupWindow { DataContext = lookup }.ShowDialog(this);
+        if (OwnedWindows.Count == 0) await ShowAsync(new LookupWindow { DataContext = lookup });
     }
 
     private async Task PlaySelectedAsync()

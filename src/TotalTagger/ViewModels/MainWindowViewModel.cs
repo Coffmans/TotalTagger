@@ -13,13 +13,16 @@ public sealed partial class MainWindowViewModel : ObservableObject
 {
     private readonly TagLookup _lookup;
     private readonly UndoStore _undo;
+    private readonly IRecycleBin _recycleBin;
+    private const int CoversAtOnce = 8;
+
     private readonly ObservableCollection<AudioFileRow> _rows = [];
     private IReadOnlyList<string> _openPaths = [];
     private CancellationTokenSource? _scan;
 
-    public MainWindowViewModel(IAudioPlayer player, TagLookup lookup, UndoStore undo)
+    public MainWindowViewModel(IAudioPlayer player, TagLookup lookup, UndoStore undo, IRecycleBin recycleBin)
     {
-        (_lookup, _undo) = (lookup, undo);
+        (_lookup, _undo, _recycleBin) = (lookup, undo, recycleBin);
         Player = new PlayerViewModel(player);
         Files = new DataGridCollectionView(_rows) { Filter = IsVisible };
     }
@@ -38,6 +41,10 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     public partial string FilterText { get; set; } = "";
+
+    /// <summary>Which files to show, apart from the text filter.</summary>
+    [ObservableProperty]
+    public partial ListFilter Show { get; set; }
 
     [ObservableProperty]
     public partial string Status { get; set; } = "Open a folder or drop audio files here";
@@ -89,7 +96,11 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 Status = $"Reading {batch.Completed} of {batch.Total}";
             }
 
-            if (_scan == scan) Status = DescribeResult();
+            if (_scan == scan)
+            {
+                await CheckCoversAsync(scan.Token);
+                Status = DescribeResult();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -109,6 +120,52 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
             scan.Dispose();
         }
+    }
+
+    /// <summary>Applies <see cref="Show"/> again after files were changed.</summary>
+    public async Task RefreshListAsync()
+    {
+        // Opening a folder does this when it is done.
+        if (_scan is not null) return;
+
+        var scan = _scan = new CancellationTokenSource();
+        IsScanning = true;
+        try
+        {
+            await CheckCoversAsync(scan.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            // Shows what is known so far.
+        }
+        finally
+        {
+            if (_scan == scan)
+            {
+                _scan = null;
+                IsScanning = false;
+                Files.Refresh();
+                Status = DescribeResult();
+            }
+
+            scan.Dispose();
+        }
+    }
+
+    private async Task CheckCoversAsync(CancellationToken cancellationToken)
+    {
+        var unknown = Show == ListFilter.NoCover ? _rows.Where(row => row is { IsPlayable: true, HasCover: null }).ToList() : [];
+        ScanProgress = 0;
+        for (var done = 0; done < unknown.Count; done += CoversAtOnce)
+        {
+            Status = $"Checking covers, {done} of {unknown.Count}";
+            var rows = unknown.Skip(done).Take(CoversAtOnce).ToList();
+            var covers = await Task.WhenAll(rows.Select(row => Task.Run(() => AudioFileReader.ReadCover(row.Path) is { Length: > 0 }, cancellationToken)));
+            foreach (var (row, hasCover) in rows.Zip(covers)) row.HasCover = hasCover;
+            ScanProgress = (double)done / unknown.Count;
+        }
+
+        if (unknown.Count > 0) Files.Refresh();
     }
 
     [RelayCommand(CanExecute = nameof(IsScanning))]
@@ -150,11 +207,43 @@ public sealed partial class MainWindowViewModel : ObservableObject
                 undo.Record(original, edits);
                 return TagWriter.Save(original, edits);
             });
-            file.Update(saved.Summary);
+            file.Update(saved);
             return saved;
         });
         Player.Refresh();
         Status = $"Saved {file.FileName}";
+    }
+
+    /// <summary>Compares every file in the list, whatever the filter shows.</summary>
+    public DuplicatesWindowViewModel FindDuplicates() => new([.. _rows], Player.PlayOrPauseAsync, RecycleAsync);
+
+    public RemoveTagsWindowViewModel RemoveTags(IReadOnlyList<AudioFileRow> files) => new(files, RemoveTagsAsync, _undo.Begin);
+
+    private async Task RecycleAsync(AudioFileRow file)
+    {
+        if (Player.File == file)
+        {
+            // Even when it does not seem to play, because the player reports that a little late.
+            await Player.StopCommand.ExecuteAsync(null);
+            Player.File = null;
+        }
+
+        await Task.Run(() => _recycleBin.Move(file.Path));
+        _rows.Remove(file);
+        HasFiles = _rows.Count > 0;
+        Status = DescribeResult();
+    }
+
+    private async Task RemoveTagsAsync(AudioFileRow file, UndoOperation undo)
+    {
+        await Player.WithFileClosedAsync(file, async () =>
+        {
+            var saved = await Task.Run(() =>
+                TagWriter.RemoveAll(AudioFileReader.ReadDetails(file.Path), copy => undo.RecordRemoval(file.Path, copy)));
+            file.Update(saved);
+            return saved;
+        });
+        Player.Refresh();
     }
 
     // Returns what could not be brought back, or null.
@@ -171,11 +260,17 @@ public sealed partial class MainWindowViewModel : ObservableObject
             return problem;
         });
 
-        Task<(AudioFileSummary? Saved, string? Problem)> UndoNowAsync() => Task.Run<(AudioFileSummary?, string?)>(() =>
+        Task<(AudioFileDetails? Saved, string? Problem)> UndoNowAsync() => Task.Run<(AudioFileDetails?, string?)>(() =>
         {
+            const string changed = "The file was changed again since.";
+            if (file.Patch is not null)
+            {
+                return operation.RestoreRemoved(file) ? (AudioFileReader.ReadDetails(file.Path), null) : (null, changed);
+            }
+
             var current = AudioFileReader.ReadDetails(file.Path);
-            if (operation.CreatePlan(file, current) is not { } plan) return (null, "The file was changed again since.");
-            var saved = TagWriter.Save(current, plan.Edits).Summary;
+            if (operation.CreatePlan(file, current) is not { } plan) return (null, changed);
+            var saved = TagWriter.Save(current, plan.Edits);
             return (saved, plan.Lost.Count == 0 ? null : $"The old value cannot be written back: {string.Join(", ", plan.Lost)}.");
         });
     }
@@ -193,11 +288,33 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
         var unreadable = _rows.Count(row => !row.IsPlayable);
         var text = _rows.Count == 1 ? "1 file" : $"{_rows.Count} files";
-        return unreadable == 0 ? text : $"{text}, {unreadable} unreadable";
+        if (unreadable > 0) text += $", {unreadable} unreadable";
+        return Show switch
+        {
+            ListFilter.NoCover => $"{text}. {_rows.Count(IsShown)} without a cover.",
+            ListFilter.NoAlbum => $"{text}. {_rows.Count(IsShown)} without an album.",
+            ListFilter.NoTitleOrArtist => $"{text}. {_rows.Count(IsShown)} without a title or artist.",
+            _ => text,
+        };
     }
 
     private bool IsVisible(object item) =>
-        FilterText.Trim() is not { Length: > 0 } filter || ((AudioFileRow)item).Matches(filter);
+        IsShown((AudioFileRow)item) && (FilterText.Trim() is not { Length: > 0 } filter || ((AudioFileRow)item).Matches(filter));
+
+    private bool IsShown(AudioFileRow row) => Show switch
+    {
+        ListFilter.NoCover => row.HasCover == false,
+        ListFilter.NoAlbum => row is { IsPlayable: true, Album: "" },
+        ListFilter.NoTitleOrArtist => row is { IsPlayable: true } and ({ Title: "" } or { Artist: "" }),
+        ListFilter.Unreadable => !row.IsPlayable,
+        _ => true,
+    };
+
+    partial void OnShowChanged(ListFilter value)
+    {
+        Files.Refresh();
+        _ = RefreshListAsync();
+    }
 
     partial void OnFilterTextChanged(string value) => Files.Refresh();
 
@@ -205,4 +322,14 @@ public sealed partial class MainWindowViewModel : ObservableObject
     {
         if (_openPaths.Any(Directory.Exists)) _ = OpenAsync(_openPaths);
     }
+}
+
+/// <summary>In the order of the choices in the toolbar.</summary>
+public enum ListFilter
+{
+    All,
+    NoCover,
+    NoAlbum,
+    NoTitleOrArtist,
+    Unreadable,
 }

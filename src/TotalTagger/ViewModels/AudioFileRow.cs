@@ -25,10 +25,14 @@ public sealed class AudioFileRow(AudioFileSummary summary, string folder) : Obse
     public string Format => IsPlayable ? Summary.Format : "Unreadable";
     public string DurationText => IsPlayable ? DisplayFormat.Duration(Duration) : "";
 
+    /// <summary>Null until it was checked, which takes longer than reading the other tags.</summary>
+    public bool? HasCover { get; set; }
+
     /// <summary>Shows the file as it is after its tags were changed.</summary>
-    public void Update(AudioFileSummary summary)
+    public void Update(AudioFileDetails details)
     {
-        Summary = summary;
+        Summary = details.Summary;
+        HasCover = details.Artwork.Count > 0;
         OnPropertyChanged(string.Empty);
     }
 
