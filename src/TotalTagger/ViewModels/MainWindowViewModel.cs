@@ -4,17 +4,20 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using TagDisplay.Core;
 using TagDisplay.Playback;
+using TotalTagger.Lookup;
 
 namespace TotalTagger.ViewModels;
 
 public sealed partial class MainWindowViewModel : ObservableObject
 {
+    private readonly TagLookup _lookup;
     private readonly ObservableCollection<AudioFileRow> _rows = [];
     private IReadOnlyList<string> _openPaths = [];
     private CancellationTokenSource? _scan;
 
-    public MainWindowViewModel(IAudioPlayer player)
+    public MainWindowViewModel(IAudioPlayer player, TagLookup lookup)
     {
+        _lookup = lookup;
         Player = new PlayerViewModel(player);
         Files = new DataGridCollectionView(_rows) { Filter = IsVisible };
     }
@@ -49,6 +52,7 @@ public sealed partial class MainWindowViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(PlaySelectedCommand))]
+    [NotifyPropertyChangedFor(nameof(CanLookUp))]
     public partial AudioFileRow? SelectedFile { get; set; }
 
     /// <summary>Replaces the list with the audio files found in the given files and folders.</summary>
@@ -108,10 +112,31 @@ public sealed partial class MainWindowViewModel : ObservableObject
     [RelayCommand(CanExecute = nameof(IsScanning))]
     private void CancelScan() => _scan?.Cancel();
 
+    public bool CanLookUp => SelectedFile is { IsPlayable: true };
+
     private bool CanPlaySelected => SelectedFile is { IsPlayable: true };
 
     [RelayCommand(CanExecute = nameof(CanPlaySelected))]
     private Task PlaySelectedAsync() => Player.PlayOrPauseAsync(SelectedFile!);
+
+    /// <summary>Reads everything about a file, ready to be compared with what the services know.</summary>
+    public async Task<LookupWindowViewModel> LookUpAsync(AudioFileRow file)
+    {
+        var details = await Task.Run(() => AudioFileReader.ReadDetails(file.Path));
+        return new LookupWindowViewModel(details, _lookup, edits => SaveAsync(file, details, edits));
+    }
+
+    private async Task SaveAsync(AudioFileRow file, AudioFileDetails original, TagEdits edits)
+    {
+        await Player.WithFileClosedAsync(file, async () =>
+        {
+            var saved = await Task.Run(() => TagWriter.Save(original, edits));
+            file.Update(saved.Summary);
+            return saved;
+        });
+        Player.Refresh();
+        Status = $"Saved {file.FileName}";
+    }
 
     private static string DescribeFolder(AudioFileSummary file, string? root)
     {

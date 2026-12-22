@@ -24,6 +24,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\TotalTagger.Lookup\TotalTagger.Lookup.csproj" />
     <ProjectReference Include="..\..\external\TagDisplay\src\TagDisplay.Core\TagDisplay.Core.csproj" />
     <ProjectReference Include="..\..\external\TagDisplay\src\TagDisplay.Playback\TagDisplay.Playback.csproj" />
   </ItemGroup>

@@ -7,7 +7,7 @@ namespace TotalTagger.ViewModels;
 /// <summary>One row of the main grid.</summary>
 public sealed class AudioFileRow(AudioFileSummary summary, string folder) : ObservableObject, IPlayableFile
 {
-    public AudioFileSummary Summary { get; } = summary;
+    public AudioFileSummary Summary { get; private set; } = summary;
 
     public string Path => Summary.Path;
     public string FileName => Summary.FileName;
@@ -24,6 +24,13 @@ public sealed class AudioFileRow(AudioFileSummary summary, string folder) : Obse
     public string Heading => Title.Length > 0 ? Title : FileName;
     public string Format => IsPlayable ? Summary.Format : "Unreadable";
     public string DurationText => IsPlayable ? DisplayFormat.Duration(Duration) : "";
+
+    /// <summary>Shows the file as it is after its tags were changed.</summary>
+    public void Update(AudioFileSummary summary)
+    {
+        Summary = summary;
+        OnPropertyChanged(string.Empty);
+    }
 
     public bool Matches(string filter) =>
         new[] { Title, Artist, Album, FileName, Folder, Format }
