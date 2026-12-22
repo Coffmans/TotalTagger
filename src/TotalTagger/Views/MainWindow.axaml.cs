@@ -71,12 +71,25 @@ public partial class MainWindow : Window
         await LookUpAsync();
     }
 
+    private void OnSelectionChanged(object? sender, SelectionChangedEventArgs e) =>
+        ViewModel.SelectedFiles = [.. FileGrid.SelectedItems.OfType<AudioFileRow>()];
+
+    private async void OnUndo(object? sender, RoutedEventArgs e) =>
+        await new UndoWindow { DataContext = ViewModel.ShowUndo() }.ShowDialog(this);
+
     private async void OnLookUp(object? sender, RoutedEventArgs e) => await LookUpAsync();
 
     private async Task LookUpAsync()
     {
         if (!ViewModel.CanLookUp || OwnedWindows.Count > 0) return;
-        var lookup = await ViewModel.LookUpAsync(ViewModel.SelectedFile!);
+        var files = ViewModel.FilesToLookUp;
+        if (files.Count > 1)
+        {
+            await new BatchWindow { DataContext = ViewModel.LookUpBatch(files), LookUpAlone = ViewModel.LookUpAsync }.ShowDialog(this);
+            return;
+        }
+
+        var lookup = await ViewModel.LookUpAsync(files[0]);
         if (OwnedWindows.Count == 0) await new LookupWindow { DataContext = lookup }.ShowDialog(this);
     }
 

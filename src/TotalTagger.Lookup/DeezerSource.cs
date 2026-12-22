@@ -7,7 +7,7 @@ public sealed class DeezerSource(HttpClient http) : ILookupSource
 {
     private const string Address = "https://api.deezer.com";
 
-    private readonly ServiceClient _client = new(http, "Deezer", JsonNamingPolicy.SnakeCaseLower);
+    private readonly ServiceClient _client = new(http, "Deezer", JsonNamingPolicy.SnakeCaseLower, TimeSpan.FromSeconds(0.11)); // 50 requests in 5 seconds.
 
     public string Name => "Deezer";
 
@@ -28,19 +28,55 @@ public sealed class DeezerSource(HttpClient http) : ILookupSource
     {
         var track = Check(await _client.GetAsync<Track>($"{Address}/track/{match.Id}", cancellationToken).ConfigureAwait(false));
         var values = new TagValues(match.Values);
-        values.Set(EditableTag.TrackNumber, track.TrackPosition);
-        values.Set(EditableTag.DiscNumber, track.DiskNumber);
-        values.Set(EditableTag.Isrc, track.Isrc);
+        SetTrackValues(values, track);
 
         if (track.Album is { } link)
         {
             var album = Check(await _client.GetAsync<Album>($"{Address}/album/{link.Id}", cancellationToken).ConfigureAwait(false));
-            values.Set(EditableTag.AlbumArtist, album.Artist?.Name);
-            values.Set(EditableTag.Genre, album.Genres?.Data is [var genre, ..] ? genre.Name : null);
+            SetAlbumValues(values, album);
         }
 
-        return match with { Values = values };
+        return match with { Values = values, IsComplete = true };
     }
+
+    // The exact search that works for tracks finds no albums.
+    public async Task<IReadOnlyList<AlbumHit>> SearchAlbumsAsync(AlbumQuery query, CancellationToken cancellationToken)
+    {
+        var url = $"{Address}/search/album?q={Uri.EscapeDataString($"{query.Artist} {query.Title}".Trim())}&limit=25";
+        var found = Check(await _client.GetAsync<Albums>(url, cancellationToken).ConfigureAwait(false)).Data ?? [];
+        return [.. found.Select(album => new AlbumHit(IdOf(album.Id), album.Title ?? "", album.Artist?.Name ?? "", album.NbTracks ?? 0))];
+    }
+
+    public async Task<IReadOnlyList<Match>> GetAlbumAsync(string id, CancellationToken cancellationToken)
+    {
+        var album = Check(await _client.GetAsync<Album>($"{Address}/album/{id}", cancellationToken).ConfigureAwait(false));
+        var tracks = Check(await _client.GetAsync<Results>($"{Address}/album/{id}/tracks?limit=500", cancellationToken).ConfigureAwait(false)).Data ?? [];
+        return [.. tracks.Select(track =>
+        {
+            var match = CreateMatch(track with { Album = album });
+            var values = new TagValues(match.Values);
+            SetTrackValues(values, track);
+            SetAlbumValues(values, album);
+            values.Set(EditableTag.TrackTotal, tracks.Count(other => other.DiskNumber == track.DiskNumber));
+            values.Set(EditableTag.DiscTotal, tracks.Max(other => other.DiskNumber));
+            return match with { Values = values, IsComplete = true };
+        })];
+    }
+
+    private static void SetTrackValues(TagValues values, Track track)
+    {
+        values.Set(EditableTag.TrackNumber, track.TrackPosition);
+        values.Set(EditableTag.DiscNumber, track.DiskNumber);
+        values.Set(EditableTag.Isrc, track.Isrc);
+    }
+
+    private static void SetAlbumValues(TagValues values, Album album)
+    {
+        values.Set(EditableTag.AlbumArtist, album.Artist?.Name);
+        values.Set(EditableTag.Genre, album.Genres?.Data is [var genre, ..] ? genre.Name : null);
+    }
+
+    private static string IdOf(long id) => id.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
     private async Task<IReadOnlyList<Track>> FindAsync(string search, CancellationToken cancellationToken)
     {
@@ -57,7 +93,7 @@ public sealed class DeezerSource(HttpClient http) : ILookupSource
         return new Match
         {
             Source = Name,
-            Id = track.Id.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            Id = IdOf(track.Id),
             Values = values,
             Duration = TimeSpan.FromSeconds(track.Duration ?? 0),
             Covers = track.Album is { CoverMedium: { Length: > 0 } small, CoverXl: { Length: > 0 } large } ? [new CoverLink(small, large)] : [],
@@ -86,7 +122,8 @@ public sealed class DeezerSource(HttpClient http) : ILookupSource
         string? Isrc) : Answer;
     private sealed record Artist(string? Name);
     private sealed record Album(
-        long Id, string? Title, string? CoverMedium, string? CoverXl, Artist? Artist, Genres? Genres) : Answer;
+        long Id, string? Title, string? CoverMedium, string? CoverXl, Artist? Artist, Genres? Genres, int? NbTracks) : Answer;
+    private sealed record Albums(List<Album>? Data) : Answer;
     private sealed record Genres(List<Genre>? Data);
     private sealed record Genre(string? Name);
 }

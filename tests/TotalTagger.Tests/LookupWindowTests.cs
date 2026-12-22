@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using TagDisplay.Core;
 using TagDisplay.Tests;
 using TotalTagger.Lookup;
+using TotalTagger.Undo;
 using TotalTagger.ViewModels;
 using TotalTagger.Views;
 
@@ -87,10 +88,10 @@ public sealed class LookupWindowTests : IDisposable
         await SearchAsync(lookup);
 
         Assert.Equal(Confidence.Possible, lookup.SelectedMatch!.Match.Confidence);
-        Assert.DoesNotContain(lookup.Fields, field => field.IsChosen);
+        Assert.DoesNotContain(lookup.Comparison!.Fields, field => field.IsChosen);
         Assert.False(lookup.SaveCommand.CanExecute(null));
 
-        lookup.ChooseAllCommand.Execute(null);
+        lookup.Comparison!.ChooseAllCommand.Execute(null);
         Assert.True(lookup.SaveCommand.CanExecute(null));
     }
 
@@ -104,11 +105,11 @@ public sealed class LookupWindowTests : IDisposable
         using var lookup = await main.LookUpAsync(row);
         (lookup.Title, lookup.Artist) = ("Test Tone", "AC/DC");
         await SearchAsync(lookup);
-        Assert.True(lookup.HasNewCover);
+        await WaitFor(() => lookup.Comparison!.NewCover is not null);
 
         // The file has a cover already, so replacing it is up to the user.
-        Assert.False(lookup.UseCover);
-        lookup.UseCover = true;
+        Assert.False(lookup.Comparison!.UseCover);
+        lookup.Comparison!.UseCover = true;
         await lookup.SaveCommand.ExecuteAsync(null);
 
         Assert.StartsWith("The cover could not be downloaded", lookup.Error);
@@ -125,8 +126,8 @@ public sealed class LookupWindowTests : IDisposable
         (lookup.Title, lookup.Artist) = ("Test Tone", "AC/DC");
         await SearchAsync(lookup);
 
-        lookup.ChooseNoneCommand.Execute(null);
-        lookup.UseCover = true;
+        lookup.Comparison!.ChooseNoneCommand.Execute(null);
+        lookup.Comparison!.UseCover = true;
         await lookup.SaveCommand.ExecuteAsync(null);
 
         Assert.Null(lookup.Error);
@@ -158,7 +159,7 @@ public sealed class LookupWindowTests : IDisposable
 
     private async Task<(MainWindowViewModel, AudioFileRow)> OpenAsync()
     {
-        var main = new MainWindowViewModel(_player, _services.CreateLookup(http => new DeezerSource(http)));
+        var main = new MainWindowViewModel(_player, _services.CreateLookup(http => new DeezerSource(http)), new UndoStore(_folder.File("undo/x")));
         await main.OpenAsync([_folder.CopyFixture("tone.mp3")]);
         var row = main.Files.Cast<AudioFileRow>().Single();
         main.SelectedFile = row;
@@ -171,7 +172,7 @@ public sealed class LookupWindowTests : IDisposable
         await WaitFor(() => lookup is { HasSelection: true, IsLoading: false });
     }
 
-    private static FieldChoice Field(LookupWindowViewModel lookup, EditableTag tag) => lookup.Fields.Single(field => field.Tag == tag);
+    private static FieldChoice Field(LookupWindowViewModel lookup, EditableTag tag) => lookup.Comparison!.Fields.Single(field => field.Tag == tag);
 
     private static async Task WaitFor(Func<bool> condition)
     {
@@ -190,5 +191,7 @@ public sealed class LookupWindowTests : IDisposable
         public string Name => "Slow";
         public Task<IReadOnlyList<Match>> SearchAsync(TrackQuery query, CancellationToken cancellationToken) => Answer.Task;
         public Task<Match> CompleteAsync(Match match, CancellationToken cancellationToken) => Task.FromResult(match);
+        public Task<IReadOnlyList<AlbumHit>> SearchAlbumsAsync(AlbumQuery query, CancellationToken cancellationToken) => throw new NotSupportedException();
+        public Task<IReadOnlyList<Match>> GetAlbumAsync(string id, CancellationToken cancellationToken) => throw new NotSupportedException();
     }
 }

@@ -52,6 +52,62 @@ public sealed class MusicBrainzSource(HttpClient http) : ILookupSource
             $"{Address}/release/{match.Id}?inc=artist-credits+media+release-groups+genres&fmt=json", cancellationToken).ConfigureAwait(false);
 
         var values = new TagValues(match.Values);
+        SetReleaseValues(values, release);
+        return match with { Values = values, IsComplete = true };
+    }
+
+    public async Task<IReadOnlyList<AlbumHit>> SearchAlbumsAsync(AlbumQuery query, CancellationToken cancellationToken)
+    {
+        var search = $"release:{Quote(query.Title)}";
+        if (query.Artist.Length > 0) search += $" AND artist:{Quote(query.Artist)}";
+        var url = $"{Address}/release?query={Uri.EscapeDataString(search)}&limit=100&fmt=json";
+        var found = (await _client.GetAsync<Releases>(url, cancellationToken).ConfigureAwait(false)).Items ?? [];
+        return
+        [
+            .. found
+                .OrderByDescending(release => release.Status == "Official")
+                .ThenBy(release => release.Date is { Length: > 0 } date ? date : "9999", StringComparer.Ordinal)
+                .Select(release => new AlbumHit(release.Id, release.Title ?? "", NameOf(release.ArtistCredit), release.TrackCount ?? 0)),
+        ];
+    }
+
+    public async Task<IReadOnlyList<Match>> GetAlbumAsync(string id, CancellationToken cancellationToken)
+    {
+        var release = await _client.GetAsync<Release>(
+            $"{Address}/release/{id}?inc=recordings+artist-credits+media+release-groups+genres+isrcs&fmt=json", cancellationToken).ConfigureAwait(false);
+        return
+        [
+            .. from medium in release.Media ?? []
+               from track in medium.Tracks ?? []
+               select CreateMatch(release, medium, track),
+        ];
+    }
+
+    private Match CreateMatch(Release release, Medium medium, Track track)
+    {
+        var values = new TagValues();
+        values.Set(EditableTag.Title, track.Title);
+        values.Set(EditableTag.Artist, NameOf(track.ArtistCredit));
+        values.Set(EditableTag.Album, release.Title);
+        values.Set(EditableTag.TrackNumber, track.Position);
+        values.Set(EditableTag.TrackTotal, medium.TrackCount);
+        values.Set(EditableTag.DiscNumber, medium.Position);
+        SetReleaseValues(values, release);
+        if (track.Recording?.Isrcs is [var isrc]) values.Set(EditableTag.Isrc, isrc);
+        return new Match
+        {
+            Source = Name,
+            Id = release.Id,
+            Values = values,
+            // Vinyl releases often have no lengths of their own.
+            Duration = TimeSpan.FromMilliseconds(track.Length ?? track.Recording?.Length ?? 0),
+            Covers = CoversOf(release),
+            IsComplete = true,
+        };
+    }
+
+    private static void SetReleaseValues(TagValues values, Release release)
+    {
         values.Set(EditableTag.AlbumArtist, NameOf(release.ArtistCredit));
         values.Set(EditableTag.DiscTotal, release.Media?.Count);
 
@@ -61,7 +117,6 @@ public sealed class MusicBrainzSource(HttpClient http) : ILookupSource
         // People vote on genres. They do that for the album more often than for one release of it.
         var genre = (release.Genres is { Count: > 0 } own ? own : release.ReleaseGroup?.Genres ?? []).MaxBy(item => item.Count);
         values.Set(EditableTag.Genre, genre?.Name is { } name ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name) : null);
-        return match with { Values = values };
     }
 
     private async Task<IReadOnlyList<Recording>> FindAsync(string search, CancellationToken cancellationToken)
@@ -88,17 +143,19 @@ public sealed class MusicBrainzSource(HttpClient http) : ILookupSource
         // With several there is no telling which belongs to this release.
         if (recording.Isrcs is [var isrc]) values.Set(EditableTag.Isrc, isrc);
 
-        List<CoverLink> covers = [CoverOf("release", release.Id)];
-        if (release.ReleaseGroup is { } group) covers.Add(CoverOf("release-group", group.Id));
         return new Match
         {
             Source = Name,
             Id = release.Id,
             Values = values,
             Duration = TimeSpan.FromMilliseconds(recording.Length ?? 0),
-            Covers = covers,
+            Covers = CoversOf(release),
         };
     }
+
+    private static IReadOnlyList<CoverLink> CoversOf(Release release) => release.ReleaseGroup is { } group
+        ? [CoverOf("release", release.Id), CoverOf("release-group", group.Id)]
+        : [CoverOf("release", release.Id)];
 
     private static CoverLink CoverOf(string kind, string id) => new(
         $"https://coverartarchive.org/{kind}/{id}/front-250",
@@ -110,12 +167,14 @@ public sealed class MusicBrainzSource(HttpClient http) : ILookupSource
         string.Concat((credits ?? []).Select(credit => credit.Name + credit.Joinphrase));
 
     private sealed record Recordings([property: System.Text.Json.Serialization.JsonPropertyName("recordings")] List<Recording>? Items);
+    private sealed record Releases([property: System.Text.Json.Serialization.JsonPropertyName("releases")] List<Release>? Items);
     private sealed record Recording(string? Title, int? Length, List<Credit>? ArtistCredit, List<Release>? Releases, List<string>? Isrcs);
     private sealed record Credit(string? Name, string? Joinphrase);
     private sealed record Release(
         string Id, string? Title, string? Status, string? Date, List<Credit>? ArtistCredit, ReleaseGroup? ReleaseGroup,
-        List<Medium>? Media, List<Genre>? Genres);
+        List<Medium>? Media, List<Genre>? Genres, int? TrackCount);
     private sealed record ReleaseGroup(string Id, string? PrimaryType, string? FirstReleaseDate, List<string>? SecondaryTypes, List<Genre>? Genres);
-    private sealed record Medium(int? Position, int? TrackCount, int? TrackOffset);
+    private sealed record Medium(int? Position, int? TrackCount, int? TrackOffset, List<Track>? Tracks);
+    private sealed record Track(int? Position, string? Title, int? Length, List<Credit>? ArtistCredit, Recording? Recording);
     private sealed record Genre(string? Name, int Count);
 }

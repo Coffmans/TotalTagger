@@ -28,6 +28,9 @@ public sealed record Match
     /// <summary>Places to look for the cover, best first. There may be nothing there.</summary>
     public IReadOnlyList<CoverLink> Covers { get; init; } = [];
 
+    /// <summary>False when the service may know more than its search said.</summary>
+    public bool IsComplete { get; init; }
+
     /// <summary>How well this fits the file, from 0 to 1.</summary>
     public double Score { get; init; }
 

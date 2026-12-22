@@ -9,6 +9,7 @@ using TagDisplay.Playback;
 using TagDisplay.Tests;
 using TotalTagger.Lookup;
 using TotalTagger.Tests;
+using TotalTagger.Undo;
 using TotalTagger.ViewModels;
 using TotalTagger.Views;
 
@@ -120,7 +121,7 @@ public class MainWindowTests
 
     private static (MainWindow Window, MainWindowViewModel ViewModel) Show(IAudioPlayer player)
     {
-        var viewModel = new MainWindowViewModel(player, new TagLookup(new HttpClient(), []));
+        var viewModel = new MainWindowViewModel(player, new TagLookup(new HttpClient(), []), new UndoStore("unused"));
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         return (window, viewModel);
