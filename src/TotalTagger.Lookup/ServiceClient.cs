@@ -9,7 +9,9 @@ public sealed class LookupException(string message, Exception? innerException = 
 /// <summary>Fetches JSON from one service.</summary>
 internal sealed class ServiceClient(HttpClient http, string service, JsonNamingPolicy naming, TimeSpan minimumInterval = default)
 {
-    private static readonly TimeSpan RetryDelay = TimeSpan.FromSeconds(2);
+    private const int Attempts = 3;
+    private static readonly TimeSpan DefaultRetryDelay = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan LongestRetryDelay = TimeSpan.FromSeconds(5);
 
     private readonly JsonSerializerOptions _json = new() { PropertyNamingPolicy = naming };
     private readonly SemaphoreSlim _gate = new(1);
@@ -49,14 +51,16 @@ internal sealed class ServiceClient(HttpClient http, string service, JsonNamingP
 
     private async Task<HttpResponseMessage> SendAsync(string url, CancellationToken cancellationToken)
     {
-        await WaitForTurnAsync(cancellationToken).ConfigureAwait(false);
-        var response = await http.GetAsync(url, cancellationToken).ConfigureAwait(false);
-        if (!IsBusy(response)) return response;
+        for (var attempt = 1;; attempt++)
+        {
+            await WaitForTurnAsync(cancellationToken).ConfigureAwait(false);
+            var response = await http.GetAsync(url, cancellationToken).ConfigureAwait(false);
+            var delay = response.Headers.RetryAfter?.Delta ?? DefaultRetryDelay;
+            if (!IsBusy(response) || attempt == Attempts || delay > LongestRetryDelay) return response;
 
-        response.Dispose();
-        await Task.Delay(RetryDelay, cancellationToken).ConfigureAwait(false);
-        await WaitForTurnAsync(cancellationToken).ConfigureAwait(false);
-        return await http.GetAsync(url, cancellationToken).ConfigureAwait(false);
+            response.Dispose();
+            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private static bool IsBusy(HttpResponseMessage response) =>

@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -52,8 +53,7 @@ public sealed partial class LookupWindowViewModel : ObservableObject, IDisposabl
     [ObservableProperty]
     public partial string Album { get; set; }
 
-    [ObservableProperty]
-    public partial IReadOnlyList<MatchItem> Matches { get; private set; } = [];
+    public ObservableCollection<MatchItem> Matches { get; } = [];
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasSelection))]
@@ -95,24 +95,35 @@ public sealed partial class LookupWindowViewModel : ObservableObject, IDisposabl
     [RelayCommand(CanExecute = nameof(CanSearch))]
     private async Task SearchAsync()
     {
-        Matches = [];
         SelectedMatch = null;
+        Matches.Clear();
         Error = null;
         Status = "Searching…";
         try
         {
             var query = new TrackQuery(Title.Trim(), Artist.Trim(), Album.Trim(), _details.Summary.Duration);
-            var result = await _lookup.SearchAsync(query, _closed.Token);
+            var problems = new List<string>();
+            await foreach (var answer in _lookup.SearchEachAsync(query, _closed.Token))
+            {
+                problems.AddRange(answer.Problems);
+                foreach (var match in answer.Matches) Insert(match);
+            }
 
-            Matches = [.. result.Matches.Select(match => new MatchItem(match))];
             var count = Matches.Count switch { 0 => "No matches found.", 1 => "1 match.", _ => $"{Matches.Count} matches." };
-            Status = string.Join(" ", [count, .. result.Problems]);
-            SelectedMatch = Matches.FirstOrDefault();
+            Status = string.Join(" ", [count, .. problems]);
+            SelectedMatch ??= Matches.FirstOrDefault(); // Unless one was selected during the search.
         }
         catch (OperationCanceledException)
         {
             // The window was closed.
         }
+    }
+
+    private void Insert(Match match)
+    {
+        var index = 0;
+        while (index < Matches.Count && _lookup.Compare(Matches[index].Match, match) <= 0) index++;
+        Matches.Insert(index, new MatchItem(match));
     }
 
     private bool CanSave => !IsSaving && !IsLoading && HasSelection && (UseCover || Fields.Any(item => item.IsChosen));

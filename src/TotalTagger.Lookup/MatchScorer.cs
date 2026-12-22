@@ -8,19 +8,22 @@ namespace TotalTagger.Lookup;
 /// <summary>Says how well a suggested track fits what is known about a file.</summary>
 public static partial class MatchScorer
 {
-    private const double DifferentTrack = 0.6;
+    private const double Different = 0.6;
+
+    // Just too low for a strong match, because the album or the length could not be confirmed.
+    private const double Unconfirmed = 0.89;
 
     public static double Score(TrackQuery query, Match match)
     {
-        var title = Similarity(query.Title, match[EditableTag.Title]);
+        var title = Fit(query.Title, match[EditableTag.Title]);
         var (total, weights) = (title * 0.4, 0.4);
-        var limit = title < DifferentTrack ? 0.5 : 1;
+        var limit = title < Different ? 0.5 : 1;
 
         if (query.Artist.Length > 0)
         {
-            var artist = Similarity(query.Artist, match[EditableTag.Artist]);
+            var artist = Fit(query.Artist, match[EditableTag.Artist]);
             Add(artist, 0.3);
-            if (artist < DifferentTrack) limit = 0.5;
+            if (artist < Different) limit = 0.5;
         }
         else
         {
@@ -28,8 +31,18 @@ public static partial class MatchScorer
             limit = Math.Min(limit, 0.85);
         }
 
-        if (query.Album.Length > 0) Add(Similarity(query.Album, match[EditableTag.Album]), 0.15);
-        if (query.Duration > TimeSpan.Zero && match.Duration > TimeSpan.Zero)
+        // The same recording can be on dozens of albums. Without one to compare, the album is a guess.
+        var album = Fit(query.Album, match[EditableTag.Album]);
+        if (query.Album.Length > 0) Add(album, 0.15);
+        if (album < Different) limit = Math.Min(limit, Unconfirmed);
+
+        // Bootlegs in particular have no length.
+        if (query.Duration > TimeSpan.Zero && match.Duration == TimeSpan.Zero)
+        {
+            Add(0.5, 0.15);
+            limit = Math.Min(limit, Unconfirmed);
+        }
+        else if (query.Duration > TimeSpan.Zero)
         {
             // Two seconds is normal between releases. Fifteen means another recording.
             var difference = (query.Duration - match.Duration).Duration().TotalSeconds;
@@ -45,6 +58,10 @@ public static partial class MatchScorer
             weights += weight;
         }
     }
+
+    // Prefers the exact name to one that differs only in edition or accents.
+    private static double Fit(string wanted, string found) =>
+        Similarity(wanted, found) - (wanted.Equals(found, StringComparison.OrdinalIgnoreCase) ? 0 : 0.02);
 
     /// <summary>From 0 (nothing in common) to 1 (the same apart from case, accents, punctuation and edition).</summary>
     public static double Similarity(string first, string second)
@@ -91,8 +108,8 @@ public static partial class MatchScorer
         return row[b.Length];
     }
 
-    // "(Remastered 2009)", "[Deluxe Edition]", " - 2011 Remaster" and iTunes' " - Single". Not "(Live)": that is another recording.
-    [GeneratedRegex(@"[(\[][^)\]]*\b(remaster(ed)?|deluxe|edition|bonus|explicit|mono|stereo)\b[^)\]]*[)\]]|\s-\s[^-]*\bremaster(ed)?\b[^-]*$|\s-\s(single|ep)$",
+    // "(Remastered 2009)", "[Deluxe Edition]", " - 2011 Remaster" and iTunes' " - Single". Not "(Live)" or "(Take 1 - Remastered)": those are other recordings.
+    [GeneratedRegex(@"[(\[](?![^)\]]*\b(live|take|demo|acoustic|remix|instrumental)\b)[^)\]]*\b(remaster(ed)?|deluxe|edition|bonus|explicit|mono|stereo)\b[^)\]]*[)\]]|\s-\s[^-]*\bremaster(ed)?\b[^-]*$|\s-\s(single|ep)$",
         RegexOptions.IgnoreCase)]
     private static partial Regex Edition();
 

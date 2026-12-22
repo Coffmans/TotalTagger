@@ -10,6 +10,9 @@ internal sealed class FakeServices : HttpMessageHandler
 
     public List<string> Requests { get; } = [];
 
+    /// <summary>How many requests to turn away at first.</summary>
+    public int BusyAnswers { get; init; }
+
     public FakeServices On(string part, string json) => On(part, () => new HttpResponseMessage { Content = new StringContent(json) });
     public FakeServices On(string part, byte[] data) => On(part, () => new HttpResponseMessage { Content = new ByteArrayContent(data) });
     public FakeServices On(string part, HttpStatusCode status) => On(part, () => new HttpResponseMessage(status));
@@ -30,7 +33,15 @@ internal sealed class FakeServices : HttpMessageHandler
     {
         await Task.Yield();
         var url = Uri.UnescapeDataString(request.RequestUri!.ToString());
-        lock (Requests) Requests.Add(url);
+        lock (Requests)
+        {
+            Requests.Add(url);
+            if (Requests.Count <= BusyAnswers)
+            {
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Headers = { RetryAfter = new(TimeSpan.Zero) } };
+            }
+        }
+
         return _answers.Find(answer => url.Contains(answer.Part)).Answer?.Invoke() ?? new HttpResponseMessage(HttpStatusCode.NotFound);
     }
 }

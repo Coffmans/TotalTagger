@@ -11,11 +11,11 @@ public class LookupTests
           "album":{"id":22,"title":"Tones","cover_medium":"https://img.test/small.png","cover_xl":"https://img.test/large.png"}}],"total":1}
         """;
     internal const string DeezerTrack = """
-        {"id":11,"title":"Test Tone (Remastered)","duration":3,"track_position":4,"disk_number":1,"release_date":"2001-02-03",
+        {"id":11,"title":"Test Tone (Remastered)","duration":3,"track_position":4,"disk_number":1,
          "isrc":"GBAYE0000001","artist":{"name":"AC/DC"},"album":{"id":22,"title":"Tones"}}
         """;
     internal const string DeezerAlbum = """
-        {"id":22,"title":"Tones","release_date":"2001-02-03","artist":{"name":"AC/DC"},"genres":{"data":[{"id":1,"name":"Rock"}]}}
+        {"id":22,"title":"Tones","artist":{"name":"AC/DC"},"genres":{"data":[{"id":1,"name":"Rock"}]}}
         """;
 
     private static readonly TrackQuery Yesterday = new("Yesterday", "The Beatles", "Help!", TimeSpan.FromSeconds(125));
@@ -35,7 +35,7 @@ public class LookupTests
                 """)
             .On("/release/first?", """
                 {"id":"first","title":"Help!","artist-credit":[{"name":"The Beatles","joinphrase":""}],"media":[{"position":1,"track-count":14}],
-                 "genres":[],"release-group":{"id":"g","genres":[{"name":"pop","count":2},{"name":"folk rock","count":9}]}}
+                 "genres":[],"release-group":{"id":"g","genres":[{"name":"pop","count":2},{"name":"folk rock","count":9}],"first-release-date":"1965-08-06"}}
                 """);
         var lookup = services.CreateLookup(http => new MusicBrainzSource(http));
 
@@ -59,7 +59,7 @@ public class LookupTests
                 [EditableTag.Isrc] = "GBAYE0601477",
             },
             match.Values);
-        Assert.Contains("""recording:"Yesterday" AND artist:"The Beatles" AND release:"Help!" """.Trim(), services.Requests[0]);
+        Assert.Contains("""recording:"Yesterday" AND artist:"The Beatles" AND release:"Help!" AND dur:[115000 TO 135000]""", services.Requests[0]);
         Assert.Equal(2, match.Covers.Count);
     }
 
@@ -69,13 +69,13 @@ public class LookupTests
         var services = new FakeServices().On("/search", DeezerSearch).On("/track/11", DeezerTrack).On("/album/22", DeezerAlbum);
         var lookup = services.CreateLookup(http => new DeezerSource(http));
 
-        var result = await lookup.SearchAsync(new TrackQuery("Test Tone", "AC/DC"));
+        var result = await lookup.SearchAsync(new TrackQuery("Test Tone", "AC/DC", "Tones"));
         var match = await lookup.CompleteAsync(Assert.Single(result.Matches));
 
         Assert.Equal("AC/DC", match[EditableTag.Artist]);
         Assert.Equal("4", match[EditableTag.TrackNumber]);
         Assert.Equal("Rock", match[EditableTag.Genre]);
-        Assert.Equal("2001", match[EditableTag.Year]);
+        Assert.Equal("", match[EditableTag.Year]);
         Assert.Equal(Confidence.Strong, match.Confidence);
     }
 
@@ -109,7 +109,18 @@ public class LookupTests
         var result = await lookup.SearchAsync(new TrackQuery("Test Tone", "AC/DC"));
 
         Assert.Equal("Deezer", Assert.Single(result.Matches).Source);
-        Assert.Equal(["MusicBrainz reported an error (500).", "iTunes sent an answer that could not be understood."], result.Problems);
+        Assert.Equal(["MusicBrainz reported an error (500).", "iTunes sent an answer that could not be understood."], result.Problems.Order().Reverse());
+    }
+
+    [Fact]
+    public async Task A_busy_service_is_asked_again_after_the_time_it_wants()
+    {
+        var services = new FakeServices { BusyAnswers = 2 }.On("/search", DeezerSearch);
+
+        var result = await services.CreateLookup(http => new DeezerSource(http)).SearchAsync(new TrackQuery("Test Tone", "AC/DC"));
+
+        Assert.Single(result.Matches);
+        Assert.Equal(3, services.Requests.Count);
     }
 
     [Fact]
@@ -153,7 +164,10 @@ public class LookupTests
     [Theory]
     [InlineData("Yesterday", "The Beatles", "Help!", 125, Confidence.Strong)]
     [InlineData("Yesterday", "The Beatles", "1", 126, Confidence.Possible)]
-    [InlineData("Yesterday (Live)", "The Beatles", "Help!", 160, Confidence.Possible)]
+    [InlineData("Yesterday", "The Beatles", "Helen", 125, Confidence.Possible)]
+    [InlineData("Yesterday", "The Beatles", "Help!", 0, Confidence.Possible)]
+    [InlineData("Yesterday (Take 1 - Remastered)", "The Beatles", "Help!", 125, Confidence.Weak)]
+    [InlineData("Yesterday (Live)", "The Beatles", "Help!", 160, Confidence.Weak)]
     [InlineData("Yesterday", "Boyz II Men", "II", 187, Confidence.Weak)]
     [InlineData("Help!", "The Beatles", "Help!", 125, Confidence.Weak)]
     public void Another_song_or_recording_is_not_a_strong_match(string title, string artist, string album, int seconds, Confidence expected)
@@ -163,11 +177,21 @@ public class LookupTests
     }
 
     [Fact]
-    public void A_title_alone_is_not_a_strong_match()
+    public void Without_an_artist_or_album_there_is_no_strong_match()
     {
         var match = CreateMatch("Yesterday", "The Beatles", "Help!", 125);
-        var score = MatchScorer.Score(new TrackQuery("Yesterday", Duration: TimeSpan.FromSeconds(125)), match);
-        Assert.Equal(Confidence.Possible, (match with { Score = score }).Confidence);
+        foreach (var query in new[] { Yesterday with { Artist = "" }, Yesterday with { Album = "" } })
+        {
+            Assert.Equal(Confidence.Possible, (match with { Score = MatchScorer.Score(query, match) }).Confidence);
+        }
+    }
+
+    [Fact]
+    public void The_exact_edition_is_preferred()
+    {
+        var exact = MatchScorer.Score(Yesterday, CreateMatch("Yesterday", "The Beatles", "Help!", 125));
+        var remaster = CreateMatch("Yesterday (Remastered 2009)", "The Beatles", "Help! (Remastered 2009)", 125);
+        Assert.InRange(MatchScorer.Score(Yesterday, remaster), 0.9, exact - 0.01);
     }
 
     [Theory]

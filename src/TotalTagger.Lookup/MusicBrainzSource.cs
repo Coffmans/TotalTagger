@@ -8,6 +8,7 @@ namespace TotalTagger.Lookup;
 public sealed class MusicBrainzSource(HttpClient http) : ILookupSource
 {
     private const string Address = "https://musicbrainz.org/ws/2";
+    private const int LengthTolerance = 10_000;
 
     // MusicBrainz blocks programs that send more than one request a second.
     private readonly ServiceClient _client =
@@ -20,10 +21,18 @@ public sealed class MusicBrainzSource(HttpClient http) : ILookupSource
         var search = $"recording:{Quote(query.Title)}";
         if (query.Artist.Length > 0) search += $" AND artist:{Quote(query.Artist)}";
 
-        // A well-known song is on hundreds of releases, so ask for the right one first.
-        var found = query.Album.Length > 0
-            ? await FindAsync($"{search} AND release:{Quote(query.Album)}", cancellationToken).ConfigureAwait(false)
-            : [];
+        // A well-known song is on hundreds of releases, many of them bootlegs and compilations, and MusicBrainz
+        // returns them in no useful order. So ask for the likely ones first.
+        var likely = query.Album.Length > 0
+            ? $"{search} AND release:{Quote(query.Album)}"
+            : $"{search} AND status:official AND primarytype:album AND NOT secondarytype:compilation AND NOT secondarytype:live";
+        if (query.Duration > TimeSpan.Zero)
+        {
+            var length = (long)query.Duration.TotalMilliseconds;
+            likely += $" AND dur:[{Math.Max(0, length - LengthTolerance)} TO {length + LengthTolerance}]";
+        }
+
+        var found = await FindAsync(likely, cancellationToken).ConfigureAwait(false);
         if (found.Count == 0) found = await FindAsync(search, cancellationToken).ConfigureAwait(false);
 
         return
@@ -46,6 +55,9 @@ public sealed class MusicBrainzSource(HttpClient http) : ILookupSource
         values.Set(EditableTag.AlbumArtist, NameOf(release.ArtistCredit));
         values.Set(EditableTag.DiscTotal, release.Media?.Count);
 
+        // When the album first came out, not this edition of it.
+        values.SetYear(release.ReleaseGroup?.FirstReleaseDate is { Length: > 0 } first ? first : release.Date);
+
         // People vote on genres. They do that for the album more often than for one release of it.
         var genre = (release.Genres is { Count: > 0 } own ? own : release.ReleaseGroup?.Genres ?? []).MaxBy(item => item.Count);
         values.Set(EditableTag.Genre, genre?.Name is { } name ? CultureInfo.InvariantCulture.TextInfo.ToTitleCase(name) : null);
@@ -54,7 +66,7 @@ public sealed class MusicBrainzSource(HttpClient http) : ILookupSource
 
     private async Task<IReadOnlyList<Recording>> FindAsync(string search, CancellationToken cancellationToken)
     {
-        var url = $"{Address}/recording?query={Uri.EscapeDataString(search)}&limit=25&fmt=json";
+        var url = $"{Address}/recording?query={Uri.EscapeDataString(search)}&limit=100&fmt=json";
         return (await _client.GetAsync<Recordings>(url, cancellationToken).ConfigureAwait(false)).Items ?? [];
     }
 
@@ -65,7 +77,6 @@ public sealed class MusicBrainzSource(HttpClient http) : ILookupSource
         values.Set(EditableTag.Artist, NameOf(recording.ArtistCredit));
         values.Set(EditableTag.Album, release.Title);
         values.Set(EditableTag.AlbumArtist, NameOf(release.ArtistCredit));
-        values.SetYear(release.Date);
         if (release.Media is [var medium, ..])
         {
             // The printed number can be "A3" on vinyl, so count instead.
@@ -104,7 +115,7 @@ public sealed class MusicBrainzSource(HttpClient http) : ILookupSource
     private sealed record Release(
         string Id, string? Title, string? Status, string? Date, List<Credit>? ArtistCredit, ReleaseGroup? ReleaseGroup,
         List<Medium>? Media, List<Genre>? Genres);
-    private sealed record ReleaseGroup(string Id, string? PrimaryType, List<string>? SecondaryTypes, List<Genre>? Genres);
+    private sealed record ReleaseGroup(string Id, string? PrimaryType, string? FirstReleaseDate, List<string>? SecondaryTypes, List<Genre>? Genres);
     private sealed record Medium(int? Position, int? TrackCount, int? TrackOffset);
     private sealed record Genre(string? Name, int Count);
 }

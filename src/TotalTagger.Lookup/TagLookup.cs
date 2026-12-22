@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using TagDisplay.Core;
 
 namespace TotalTagger.Lookup;
@@ -29,10 +30,35 @@ public sealed class TagLookup(HttpClient http, IReadOnlyList<ILookupSource> sour
 
     public async Task<LookupResult> SearchAsync(TrackQuery query, CancellationToken cancellationToken = default)
     {
-        var answers = await Task.WhenAll(sources.Select(source => SearchAsync(source, query, cancellationToken))).ConfigureAwait(false);
-        return new LookupResult(
-            [.. answers.SelectMany(answer => answer.Matches).OrderByDescending(match => Math.Round(match.Score, 2))],
-            [.. answers.Select(answer => answer.Problem).OfType<string>()]);
+        var matches = new List<Match>();
+        var problems = new List<string>();
+        await foreach (var answer in SearchEachAsync(query, cancellationToken).ConfigureAwait(false))
+        {
+            matches.AddRange(answer.Matches);
+            problems.AddRange(answer.Problems);
+        }
+
+        return new LookupResult([.. matches.Order(Comparer<Match>.Create(Compare))], problems);
+    }
+
+    /// <summary>Returns the answer of each service as soon as it is there, because some can be slow.</summary>
+    public async IAsyncEnumerable<LookupResult> SearchEachAsync(
+        TrackQuery query, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        var searches = sources.Select(source => SearchAsync(source, query, cancellationToken)).ToList();
+        await foreach (var search in Task.WhenEach(searches).ConfigureAwait(false))
+        {
+            yield return await search.ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>Puts the best match first. Between equals, the services keep their own order.</summary>
+    public int Compare(Match first, Match second)
+    {
+        var byScore = Math.Round(second.Score, 2).CompareTo(Math.Round(first.Score, 2));
+        return byScore != 0 ? byScore : IndexOf(first).CompareTo(IndexOf(second));
+
+        int IndexOf(Match match) => sources.TakeWhile(source => source.Name != match.Source).Count();
     }
 
     public Task<Match> CompleteAsync(Match match, CancellationToken cancellationToken = default) =>
@@ -63,22 +89,22 @@ public sealed class TagLookup(HttpClient http, IReadOnlyList<ILookupSource> sour
         return null;
     }
 
-    private static async Task<(IReadOnlyList<Match> Matches, string? Problem)> SearchAsync(
+    private static async Task<LookupResult> SearchAsync(
         ILookupSource source, TrackQuery query, CancellationToken cancellationToken)
     {
         try
         {
             var matches = await source.SearchAsync(query, cancellationToken).ConfigureAwait(false);
-            return ([.. matches
+            return new LookupResult([.. matches
                 .Select(match => match with { Score = MatchScorer.Score(query, match) })
                 .Where(match => match.Score >= LowestScore)
                 .OrderByDescending(match => Math.Round(match.Score, 2))
-                .DistinctBy(match => (match[EditableTag.Title], match[EditableTag.Artist], match[EditableTag.Album], match[EditableTag.Year]))
-                .Take(MatchesPerSource)], null);
+                .DistinctBy(match => (match[EditableTag.Title], match[EditableTag.Artist], match[EditableTag.Album]))
+                .Take(MatchesPerSource)], []);
         }
         catch (LookupException exception)
         {
-            return ([], exception.Message);
+            return new LookupResult([], [exception.Message]);
         }
     }
 }

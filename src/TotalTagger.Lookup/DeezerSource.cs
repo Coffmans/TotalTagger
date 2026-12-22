@@ -22,6 +22,7 @@ public sealed class DeezerSource(HttpClient http) : ILookupSource
         return [.. found.Select(CreateMatch)];
     }
 
+    // Deezer has dates, but for older music they are when it was added to Deezer, so there is no year here.
     // Deezer counts the tracks of all discs together, so it cannot say how many are on this one.
     public async Task<Match> CompleteAsync(Match match, CancellationToken cancellationToken)
     {
@@ -30,14 +31,12 @@ public sealed class DeezerSource(HttpClient http) : ILookupSource
         values.Set(EditableTag.TrackNumber, track.TrackPosition);
         values.Set(EditableTag.DiscNumber, track.DiskNumber);
         values.Set(EditableTag.Isrc, track.Isrc);
-        values.SetYear(track.ReleaseDate);
 
         if (track.Album is { } link)
         {
             var album = Check(await _client.GetAsync<Album>($"{Address}/album/{link.Id}", cancellationToken).ConfigureAwait(false));
             values.Set(EditableTag.AlbumArtist, album.Artist?.Name);
             values.Set(EditableTag.Genre, album.Genres?.Data is [var genre, ..] ? genre.Name : null);
-            values.SetYear(album.ReleaseDate);
         }
 
         return match with { Values = values };
@@ -84,10 +83,10 @@ public sealed class DeezerSource(HttpClient http) : ILookupSource
     private sealed record Results(List<Track>? Data) : Answer;
     private sealed record Track(
         long Id, string? Title, int? Duration, Artist? Artist, Album? Album, int? TrackPosition, int? DiskNumber,
-        string? ReleaseDate, string? Isrc) : Answer;
+        string? Isrc) : Answer;
     private sealed record Artist(string? Name);
     private sealed record Album(
-        long Id, string? Title, string? CoverMedium, string? CoverXl, string? ReleaseDate, Artist? Artist, Genres? Genres) : Answer;
+        long Id, string? Title, string? CoverMedium, string? CoverXl, Artist? Artist, Genres? Genres) : Answer;
     private sealed record Genres(List<Genre>? Data);
     private sealed record Genre(string? Name);
 }

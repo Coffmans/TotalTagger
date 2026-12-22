@@ -52,6 +52,31 @@ public sealed class LookupWindowTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Matches_appear_before_a_slow_service_answers_and_keep_the_selection()
+    {
+        var slow = new SlowSource();
+        _services.On("/search", LookupTests.DeezerSearch);
+        var details = AudioFileReader.ReadDetails(TempFolder.Fixture("tone.mp3"));
+        using var lookup = new LookupWindowViewModel(
+            details, _services.CreateLookup(_ => slow, http => new DeezerSource(http)), _ => Task.CompletedTask)
+        {
+            Title = "Test Tone", Artist = "AC/DC", Album = "Tones",
+        };
+
+        var search = lookup.SearchCommand.ExecuteAsync(null);
+        await WaitFor(() => lookup.Matches.Count == 1);
+        var chosen = lookup.SelectedMatch = lookup.Matches[0];
+        slow.Answer.SetResult([new Match { Source = "Slow", Id = "1", Duration = details.Summary.Duration, Values = new Dictionary<EditableTag, string>
+        {
+            [EditableTag.Title] = "Test Tone", [EditableTag.Artist] = "AC/DC", [EditableTag.Album] = "Tones",
+        } }]);
+        await search;
+
+        Assert.Equal(["Slow", "Deezer"], lookup.Matches.Select(match => match.Source));
+        Assert.Same(chosen, lookup.SelectedMatch);
+    }
+
+    [AvaloniaFact]
     public async Task Weaker_match_chooses_nothing()
     {
         _services.On("/search", LookupTests.DeezerSearch);
@@ -157,5 +182,13 @@ public sealed class LookupWindowTests : IDisposable
         }
 
         Assert.True(condition());
+    }
+
+    private sealed class SlowSource : ILookupSource
+    {
+        public TaskCompletionSource<IReadOnlyList<Match>> Answer { get; } = new();
+        public string Name => "Slow";
+        public Task<IReadOnlyList<Match>> SearchAsync(TrackQuery query, CancellationToken cancellationToken) => Answer.Task;
+        public Task<Match> CompleteAsync(Match match, CancellationToken cancellationToken) => Task.FromResult(match);
     }
 }
