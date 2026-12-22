@@ -1,0 +1,128 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:TotalTagger.ViewModels"
+        x:Class="TotalTagger.Views.LookupWindow"
+        x:DataType="vm:LookupWindowViewModel"
+        Title="Look up tags - TotalTagger"
+        Icon="/Assets/icon.ico"
+        Width="1120" Height="700" MinWidth="860" MinHeight="480"
+        WindowStartupLocation="CenterOwner">
+
+  <DockPanel>
+
+    <!-- What to search for -->
+    <Border DockPanel.Dock="Top" Padding="16,12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FileName}" />
+          <TextBlock Grid.Column="1" Classes="muted" Text="{Binding DurationText}" />
+        </Grid>
+        <Grid ColumnDefinitions="*,*,*,Auto" ColumnSpacing="8">
+          <TextBox Text="{Binding Title}" PlaceholderText="Title" ToolTip.Tip="Title" AutomationProperties.Name="Title" />
+          <TextBox Grid.Column="1" Text="{Binding Artist}" PlaceholderText="Artist" ToolTip.Tip="Artist" AutomationProperties.Name="Artist" />
+          <TextBox Grid.Column="2" Text="{Binding Album}" PlaceholderText="Album" ToolTip.Tip="Album" AutomationProperties.Name="Album" />
+          <Button Grid.Column="3" Content="Search" Command="{Binding SearchCommand}" IsDefault="True" />
+        </Grid>
+      </StackPanel>
+    </Border>
+
+    <!-- Actions -->
+    <Border DockPanel.Dock="Bottom" Padding="16,12" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource LineBrush}">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+        <Panel VerticalAlignment="Center">
+          <TextBlock Classes="muted" Text="{Binding Status}" TextWrapping="Wrap"
+                     IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNull}}" />
+          <TextBlock Text="{Binding Error}" Foreground="{DynamicResource ErrorBrush}" TextWrapping="Wrap"
+                     IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+        </Panel>
+        <Button Grid.Column="1" Classes="accent" Content="Save checked tags" Command="{Binding SaveCommand}" />
+        <Button Grid.Column="2" Content="Close" IsCancel="True" Click="OnClose" />
+      </Grid>
+    </Border>
+
+    <Grid ColumnDefinitions="380,*">
+
+      <!-- Matches -->
+      <Border BorderThickness="0,0,1,0" BorderBrush="{DynamicResource LineBrush}" Background="{DynamicResource PanelBrush}">
+        <Panel>
+          <ListBox x:Name="MatchList" ItemsSource="{Binding Matches}" SelectedItem="{Binding SelectedMatch}" Background="Transparent"
+                   AutomationProperties.Name="Matches">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:MatchItem">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel Spacing="2">
+                    <TextBlock Text="{Binding Heading}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Heading}" />
+                    <TextBlock FontSize="12" Text="{Binding Details}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Details}" />
+                    <TextBlock FontSize="12" Text="{Binding Source}" />
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Text="{Binding ScoreText}" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                    <TextBlock FontSize="12" Text="{Binding ConfidenceText}" HorizontalAlignment="Right" />
+                  </StackPanel>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <ProgressBar IsIndeterminate="True" VerticalAlignment="Top" IsVisible="{Binding SearchCommand.IsRunning}" />
+        </Panel>
+      </Border>
+
+      <!-- Current and new -->
+      <Panel Grid.Column="1">
+        <TextBlock Classes="muted" Text="Choose a match to compare its tags with the file's"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasSelection}" />
+        <ScrollViewer IsVisible="{Binding HasSelection}">
+          <StackPanel Margin="20,12" Spacing="4" IsEnabled="{Binding !IsSaving}">
+            <Grid ColumnDefinitions="110,*,40,*" Margin="0,0,0,4">
+              <TextBlock Grid.Column="1" Text="In the file" FontWeight="SemiBold" />
+              <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="12">
+                <TextBlock Text="New" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button Content="Check all" Padding="8,2" FontSize="12" Command="{Binding ChooseAllCommand}" />
+                <Button Content="Uncheck all" Padding="8,2" FontSize="12" Command="{Binding ChooseNoneCommand}" />
+              </StackPanel>
+            </Grid>
+            <ItemsControl ItemsSource="{Binding Fields}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:FieldChoice">
+                  <Grid ColumnDefinitions="110,*,40,*" MinHeight="32">
+                    <TextBlock Classes="muted" Text="{Binding Name}" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding CurrentValue}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                    <CheckBox Grid.Column="2" IsChecked="{Binding IsChosen}" IsVisible="{Binding IsDifferent}" MinWidth="0"
+                              AutomationProperties.Name="{Binding Name}" />
+                    <TextBlock Grid.Column="3" Text="{Binding NewValue}" TextWrapping="Wrap" VerticalAlignment="Center"
+                               IsVisible="{Binding IsDifferent}" />
+                    <TextBlock Grid.Column="3" Classes="muted" Text="No change" VerticalAlignment="Center" IsVisible="{Binding !IsDifferent}" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Grid ColumnDefinitions="110,*,40,*" Margin="0,8,0,0">
+              <TextBlock Classes="muted" Text="Cover" Margin="0,8,0,0" />
+              <Border Grid.Column="1" Classes="artwork" Width="140" Height="140" CornerRadius="6" HorizontalAlignment="Left">
+                <Panel>
+                  <PathIcon Width="40" Height="40" IsVisible="{Binding CurrentCover, Converter={x:Static ObjectConverters.IsNull}}" />
+                  <Image Source="{Binding CurrentCover}" Stretch="Uniform" />
+                </Panel>
+              </Border>
+              <CheckBox Grid.Column="2" IsChecked="{Binding UseCover}" IsVisible="{Binding HasNewCover}" MinWidth="0"
+                        VerticalAlignment="Top" AutomationProperties.Name="Cover" />
+              <Border Grid.Column="3" Classes="artwork" Width="140" Height="140" CornerRadius="6" HorizontalAlignment="Left"
+                      IsVisible="{Binding HasNewCover}">
+                <Image Source="{Binding NewCover}" Stretch="Uniform" />
+              </Border>
+              <TextBlock Grid.Column="3" Classes="muted" Text="None found" Margin="0,8,0,0">
+                <TextBlock.IsVisible>
+                  <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="!HasNewCover" />
+                    <Binding Path="!IsLoading" />
+                  </MultiBinding>
+                </TextBlock.IsVisible>
+              </TextBlock>
+            </Grid>
+          </StackPanel>
+        </ScrollViewer>
+        <ProgressBar IsIndeterminate="True" VerticalAlignment="Top" IsVisible="{Binding IsLoading}" />
+      </Panel>
+    </Grid>
+  </DockPanel>
+</Window>

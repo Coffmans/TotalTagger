@@ -16,13 +16,14 @@
 
     <!-- Toolbar -->
     <Border DockPanel.Dock="Top" Padding="12" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource LineBrush}">
-      <Grid ColumnDefinitions="Auto,Auto,*,Auto,240" ColumnSpacing="8">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,240" ColumnSpacing="8">
         <Button Classes="accent" Content="Open folder" Click="OnOpenFolder" />
         <Button Grid.Column="1" Content="Open files" Click="OnOpenFiles" />
-        <TextBlock Grid.Column="2" Classes="muted" Margin="8,0" VerticalAlignment="Center"
+        <Button Grid.Column="2" Content="Look up tags" Click="OnLookUp" IsEnabled="{Binding CanLookUp}" ToolTip.Tip="Ctrl+L" />
+        <TextBlock Grid.Column="3" Classes="muted" Margin="8,0" VerticalAlignment="Center"
                    Text="{Binding Location}" ToolTip.Tip="{Binding Location}" TextTrimming="PrefixCharacterEllipsis" />
-        <CheckBox Grid.Column="3" Content="Include subfolders" IsChecked="{Binding IncludeSubfolders}" Margin="0,0,8,0" />
-        <TextBox Grid.Column="4" x:Name="FilterBox" PlaceholderText="Filter the list" Text="{Binding FilterText}" />
+        <CheckBox Grid.Column="4" Content="Include subfolders" IsChecked="{Binding IncludeSubfolders}" Margin="0,0,8,0" />
+        <TextBox Grid.Column="5" x:Name="FilterBox" PlaceholderText="Filter the list" Text="{Binding FilterText}" />
       </Grid>
     </Border>
 

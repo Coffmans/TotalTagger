@@ -7,6 +7,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using TagDisplay.Playback;
 using TagDisplay.Tests;
+using TotalTagger.Lookup;
 using TotalTagger.Tests;
 using TotalTagger.ViewModels;
 using TotalTagger.Views;
@@ -119,7 +120,7 @@ public class MainWindowTests
 
     private static (MainWindow Window, MainWindowViewModel ViewModel) Show(IAudioPlayer player)
     {
-        var viewModel = new MainWindowViewModel(player);
+        var viewModel = new MainWindowViewModel(player, new TagLookup(new HttpClient(), []));
         var window = new MainWindow { DataContext = viewModel };
         window.Show();
         return (window, viewModel);

@@ -63,6 +63,23 @@ public partial class MainWindow : Window
         await PlaySelectedAsync();
     }
 
+    protected override async void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || e is not { Key: Key.L, KeyModifiers: KeyModifiers.Control }) return;
+        e.Handled = true;
+        await LookUpAsync();
+    }
+
+    private async void OnLookUp(object? sender, RoutedEventArgs e) => await LookUpAsync();
+
+    private async Task LookUpAsync()
+    {
+        if (!ViewModel.CanLookUp || OwnedWindows.Count > 0) return;
+        var lookup = await ViewModel.LookUpAsync(ViewModel.SelectedFile!);
+        if (OwnedWindows.Count == 0) await new LookupWindow { DataContext = lookup }.ShowDialog(this);
+    }
+
     private async Task PlaySelectedAsync()
     {
         if (ViewModel.PlaySelectedCommand.CanExecute(null)) await ViewModel.PlaySelectedCommand.ExecuteAsync(null);

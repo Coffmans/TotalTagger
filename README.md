@@ -2,9 +2,19 @@
 
 Finds and fixes the tags of a whole music library, using online music services.
 
-**This version is being rebuilt and cannot look up or change tags yet.** It opens a folder, lists the audio files in it and plays them. The original Windows Forms version is [here](https://github.com/Coffmans/TotalTagger/tree/3d78e03); it has bugs that can damage artist, genre and cover tags, so use it with care.
+**This version is being rebuilt.** It opens a folder, lists and plays the audio files in it, and looks up tags for one file at a time. Looking up whole albums and undoing changes are not there yet. The original Windows Forms version is [here](https://github.com/Coffmans/TotalTagger/tree/3d78e03); it has bugs that can damage artist, genre and cover tags, so use it with care.
 
 For viewing or editing one file at a time, see [TagDisplay](https://github.com/Coffmans/TagDisplay). Both apps share the same code for reading, saving and playing files.
+
+## Looking up tags
+
+Select a file and choose **Look up tags** (Ctrl+L). TotalTagger searches these services, which need no account:
+
+- [MusicBrainz](https://musicbrainz.org), with covers from the [Cover Art Archive](https://coverartarchive.org)
+- [Deezer](https://www.deezer.com)
+- iTunes
+
+It sends them the title, artist and album you search for, never the file itself. Each match gets a score for how well its title, artist, album and length fit the file. You see the current and new tags side by side, and only the ones you check are saved. They are checked for you only when the match is strong.
 
 ## Building
 
@@ -39,5 +49,6 @@ On Linux and macOS, playback needs VLC to be installed.
 | Folder | Contents |
 |---|---|
 | `src/TotalTagger` | The [Avalonia](https://avaloniaui.net) desktop app |
+| `src/TotalTagger.Lookup` | Searching the music services and scoring what they find |
 | `tests/TotalTagger.Tests` | Tests, including the real window run without a display |
 | `external/TagDisplay` | TagDisplay, fixed at one version. TotalTagger uses its `Core` and `Playback` libraries. |
